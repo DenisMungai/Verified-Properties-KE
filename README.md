@@ -223,7 +223,7 @@ switch to `sk_live_...` in the hosting dashboard.
 
 ```text
 src/
-  app/                  (auth) sign-in, sign-up, check-email, forgot/reset-password;
+  app/                  (auth) sign-in, sign-up, forgot/reset-password;
                         account (overview, onboarding, profile, saved, settings,
                         listings: new → [id]/basics → details → photos → preview); admin;
                         api/auth (GET-only Better Auth callbacks); api/dev-storage (dev only);

@@ -24,7 +24,7 @@ export async function GET(request: Request): Promise<Response> {
   await connection();
   try {
     const user = await getCurrentUser();
-    if (!user?.emailVerified) return json({ error: "unauthorized" }, 401);
+    if (!user) return json({ error: "unauthorized" }, 401);
 
     const limit = await checkRateLimits([[POLICIES.messagePollPerUser, rateLimitKey(user.id)]]);
     if (!limit.ok) return json({ error: "too_many" }, 429);

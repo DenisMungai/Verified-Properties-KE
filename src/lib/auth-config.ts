@@ -66,17 +66,18 @@ export function createAuth({ db, secret, baseURL, sendEmail, production, plugins
       enabled: true,
       minPasswordLength: PASSWORD_MIN,
       maxPasswordLength: PASSWORD_MAX,
-      requireEmailVerification: true,
-      autoSignIn: false,
+      requireEmailVerification: false,
+      autoSignIn: true,
       resetPasswordTokenExpiresIn: EMAIL_LINK_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         deliver("password reset", user.email, { to: user.email, ...passwordResetEmail(user.name, url) });
       },
     },
+    // Verification never blocks sign-in or sign-up; the email still goes out so invite
+    // matching and alert deliverability (which require a verified address) can work.
     emailVerification: {
       sendOnSignUp: true,
-      sendOnSignIn: true,
       autoSignInAfterVerification: true,
       expiresIn: EMAIL_LINK_TTL_SECONDS,
       sendVerificationEmail: async ({ user, url }) => {

@@ -36,7 +36,7 @@ function FooterLink({ href, label }: FooterLinkItem) {
 /** Account links depend on the session, so they stream in behind <Suspense> (Cache Components). */
 async function FooterAccount() {
   const user = await getCurrentUser();
-  const links = user?.emailVerified ? SIGNED_IN_LINKS : SIGNED_OUT_LINKS;
+  const links = user ? SIGNED_IN_LINKS : SIGNED_OUT_LINKS;
   return links.map((link) => <FooterLink key={link.href} {...link} />);
 }
 

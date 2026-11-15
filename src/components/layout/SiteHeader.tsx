@@ -15,7 +15,7 @@ import { PageContainer } from "./PageContainer";
 
 async function headerUser(): Promise<HeaderUser | null> {
   const user = await getCurrentUser();
-  if (!user || !user.emailVerified) return null;
+  if (!user) return null;
   return {
     name: user.name,
     isLister: hasAnyRole(user.roles, LISTER_ROLES),

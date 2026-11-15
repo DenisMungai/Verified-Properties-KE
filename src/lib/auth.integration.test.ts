@@ -96,25 +96,26 @@ describe.skipIf(!url)("auth and accounts (integration)", { timeout: 60_000 }, ()
     if (row) expect(await getUserRoles(db, row.id)).toEqual(["buyer_tenant"]);
   });
 
-  it("requires email verification before a session exists, then signs in", async () => {
+  it("signs in straight away; the verification email still goes out and the link still works", async () => {
     const email = await signUp("verify");
     expect(lastLinkTo(email)).toContain("/api/auth/verify-email?token=");
     expect(await getUserRoles(db, await userIdFor(email))).toEqual(["buyer_tenant"]);
 
-    const before = await errorCode(auth.api.signInEmail({ body: { email, password: "correct-horse-battery" } }));
-    expect(before).toBe("EMAIL_NOT_VERIFIED");
-
-    await verify(email);
     const result = await auth.api.signInEmail({ body: { email, password: "correct-horse-battery" } });
     expect(result.user.email).toBe(email);
+
+    const verifiedAt = async () =>
+      (await db.select({ v: schema.users.emailVerified }).from(schema.users).where(inArray(schema.users.email, [email])))[0].v;
+    expect(await verifiedAt()).toBe(false);
+    await verify(email);
+    expect(await verifiedAt()).toBe(true);
   });
 
-  it("does not reveal existing accounts on duplicate sign-up or wrong password", async () => {
+  it("names a duplicate sign-up but keeps wrong-password responses generic", async () => {
     const email = await signUp("dupe");
     expect(await errorCode(auth.api.signUpEmail({ body: { name: "Again", email, password: "another-password-1" } }))).toBe(
-      "NO_ERROR",
+      "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL",
     );
-    await verify(email);
     const wrong = await errorCode(auth.api.signInEmail({ body: { email, password: "wrong-password-1" } }));
     const unknown = await errorCode(
       auth.api.signInEmail({ body: { email: emailFor("nobody"), password: "wrong-password-1" } }),
@@ -125,7 +126,6 @@ describe.skipIf(!url)("auth and accounts (integration)", { timeout: 60_000 }, ()
 
   it("accepts a password-reset token exactly once", async () => {
     const email = await signUp("reset");
-    await verify(email);
     await auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" } });
     await settle();
     const link = lastLinkTo(email);

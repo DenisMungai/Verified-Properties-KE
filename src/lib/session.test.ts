@@ -1,8 +1,9 @@
 /**
  * The session guards every page and action relies on (prompt S19 decision 2.3; plan §12 "a user
  * cannot grant themselves a role"). Admin actions call `requireRole` first (enforced by
- * `src/app/route-guards.test.ts`), so this proves the refusal they get: signed-out and
- * unverified users go to sign-in, and signed-in users without the role get a 404.
+ * `src/app/route-guards.test.ts`), so this proves the refusal they get: signed-out visitors go
+ * to sign-in, and signed-in users without the role get a 404. Email verification never gates
+ * access (remove-signup-friction).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_ROLES, type Role } from "@/lib/roles";
@@ -44,12 +45,12 @@ describe("requireUser", () => {
     await expect(requireUser("/account/billing")).rejects.toThrow(/^REDIRECT \/sign-in\?next=%2Faccount%2Fbilling$/);
   });
 
-  it("sends unverified accounts to sign-in too", async () => {
+  it("lets accounts with an unverified email straight in", async () => {
     signedIn(["buyer_tenant"], false);
-    await expect(requireUser()).rejects.toThrow(/^REDIRECT \/sign-in/);
+    await expect(requireUser()).resolves.toMatchObject({ id: "u1", emailVerified: false });
   });
 
-  it("returns the verified user with roles read from the database", async () => {
+  it("returns the signed-in user with roles read from the database", async () => {
     signedIn(["agent"]);
     await expect(requireUser()).resolves.toMatchObject({ id: "u1", roles: ["agent"] });
   });

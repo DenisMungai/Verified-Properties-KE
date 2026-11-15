@@ -70,10 +70,10 @@ function OwnRequests({ requests }: { requests: OwnDataRequest[] }) {
   );
 }
 
-/** The form for signed-in, verified users; a sign-in panel for everyone else. Reads the session. */
+/** The form for signed-in users; a sign-in panel for everyone else. Reads the session. */
 async function RequestArea() {
   const user = await getCurrentUser();
-  if (!user?.emailVerified) {
+  if (!user) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-lg bg-mint-50 p-5">
         <p className="text-small text-ink">

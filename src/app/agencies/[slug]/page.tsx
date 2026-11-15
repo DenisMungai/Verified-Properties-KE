@@ -96,11 +96,11 @@ function AgencyHeader({ agency }: { agency: PublicAgency }) {
   );
 }
 
-/** Office buttons for signed-in viewers with a verified email only (decision 11). */
+/** Office buttons for signed-in viewers only (decision 11, relaxed: no verified-email gate). */
 async function Office({ agencyId, agency }: { agencyId: string; agency: PublicAgency }) {
   const user = await getCurrentUser();
   const path = agencyPath(agency.slug);
-  if (!user?.emailVerified) {
+  if (!user) {
     return (
       <div className="flex flex-col gap-2 sm:max-w-sm">
         <Link href={signInPath(path)} className={buttonClasses({ size: "lg", className: "w-full" })}>

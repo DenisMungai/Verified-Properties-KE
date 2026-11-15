@@ -30,7 +30,7 @@ export interface SaveContext {
  */
 export async function saveContextFor(listingIds: string[], returnTo: string): Promise<SaveContext> {
   const user = await getCurrentUser();
-  const signedIn = Boolean(user?.emailVerified);
+  const signedIn = Boolean(user);
   const savedIds = signedIn ? await savedIdsAmong(getDb(), user!.id, listingIds) : new Set<string>();
   return { signedIn, savedIds, signInHref: signInPath(returnTo) };
 }

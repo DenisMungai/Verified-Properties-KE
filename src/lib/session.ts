@@ -37,10 +37,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
-/** Signed-in, email-verified user, or a redirect to sign-in that returns to `next`. */
+/** Signed-in user, or a redirect to sign-in that returns to `next`. */
 export async function requireUser(next = "/account"): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || !user.emailVerified) redirect(signInPath(next));
+  if (!user) redirect(signInPath(next));
   return user;
 }
 

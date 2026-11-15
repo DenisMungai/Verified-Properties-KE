@@ -57,7 +57,7 @@ type ThreadContact = { kind: "buyer"; contact: BuyerContact } | { kind: "lister"
 
 /**
  * Lister: the buyer's details from their latest inquiry. Buyer: the listing's contacts under the
- * contact rule (prompt lister-contact-buttons). Being here means signed in with a verified email.
+ * contact rule (prompt lister-contact-buttons). Being here means signed in.
  */
 async function contactFor(thread: Thread): Promise<ThreadContact> {
   const db = getDb();

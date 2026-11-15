@@ -15,12 +15,18 @@ import {
 } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { DEFAULT_SIGNED_IN_PATH, safeNextPath } from "@/lib/safe-redirect";
-import { emailOnlySchema, resetPasswordSchema, signInSchema, signUpSchema } from "@/lib/validation/auth";
+import {
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  emailOnlySchema,
+  resetPasswordSchema,
+  signInSchema,
+  signUpSchema,
+} from "@/lib/validation/auth";
 
 const UNAVAILABLE = "Sign-in is temporarily unavailable. Please try again shortly.";
 const BAD_CREDENTIALS = "Email or password is incorrect.";
 const RESET_SENT = "If an account exists for that email, we've sent a reset link. It expires in 1 hour.";
-const VERIFICATION_SENT = "If that email needs confirming, we've sent a new link. It expires in 1 hour.";
 const LINK_EXPIRED = "This link has expired or was already used. Request a new one.";
 
 function apiErrorCode(error: unknown): string | undefined {
@@ -58,13 +64,6 @@ export async function signInAction(_prev: ActionState, formData: FormData): Prom
     });
   } catch (error) {
     const code = apiErrorCode(error);
-    if (code === "EMAIL_NOT_VERIFIED") {
-      return {
-        formError:
-          "Confirm your email address first. We've sent you a new link; it expires in 1 hour.",
-        values,
-      };
-    }
     if (code === "INVALID_EMAIL_OR_PASSWORD" || code === "INVALID_EMAIL" || code === "PASSWORD_TOO_LONG") {
       return { formError: BAD_CREDENTIALS, values };
     }
@@ -83,9 +82,9 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
   if (refusal) return { formError: refusal, values };
 
   const next = safeNextPath(formData.get("next"));
-  // Listers verify, then land on onboarding; everyone else returns where they came from. A lister
-  // who came from somewhere (an agency invite, prompt S23) goes back there after onboarding.
-  const callbackURL =
+  // Listers land on onboarding; everyone else returns where they came from. A lister who came
+  // from somewhere (an agency invite, prompt S23) goes back there after onboarding.
+  const destination =
     parsed.data.intent === "list"
       ? next === DEFAULT_SIGNED_IN_PATH
         ? "/account/onboarding"
@@ -93,20 +92,23 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
       : next;
   try {
     // Only these three fields reach Better Auth; roles are granted server-side (buyer_tenant).
-    // A duplicate email returns the same generic success (requireEmailVerification).
+    // autoSignIn sets the session cookie; callbackURL is where the emailed verification link lands.
     await getAuth().api.signUpEmail({
-      body: { name: parsed.data.name, email: parsed.data.email, password: parsed.data.password, callbackURL },
+      body: { name: parsed.data.name, email: parsed.data.email, password: parsed.data.password, callbackURL: destination },
       headers: await headers(),
     });
   } catch (error) {
     const code = apiErrorCode(error);
+    if (code === "USER_ALREADY_EXISTS" || code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL") {
+      return { formError: "An account with this email already exists — log in instead.", values };
+    }
     if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") {
-      return { fieldErrors: { password: "Use 10 to 128 characters." }, values };
+      return { fieldErrors: { password: `Use ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.` }, values };
     }
     console.error("[auth] sign-up failed", code ?? errorName(error));
     return { formError: GENERIC_FAILURE, values };
   }
-  redirect("/check-email");
+  redirect(destination);
 }
 
 export async function forgotPasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -150,25 +152,6 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
     return { formError: GENERIC_FAILURE };
   }
   redirect("/sign-in?reset=1");
-}
-
-export async function resendVerificationAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const values = keepValues(formData, ["email"]);
-  const parsed = emailOnlySchema.safeParse(keepValues(formData, ["email"]));
-  if (!parsed.success) return { fieldErrors: fieldErrorsFrom(parsed.error), values };
-
-  const refusal = await limited([[POLICIES.resendPerEmail, rateLimitKey(parsed.data.email)]]);
-  if (refusal) return { formError: refusal, values };
-
-  try {
-    await getAuth().api.sendVerificationEmail({
-      body: { email: parsed.data.email, callbackURL: DEFAULT_SIGNED_IN_PATH },
-      headers: await headers(),
-    });
-  } catch (error) {
-    console.error("[auth] resend verification failed", apiErrorCode(error) ?? errorName(error));
-  }
-  return { ok: true, message: VERIFICATION_SENT };
 }
 
 export async function signOutAction(): Promise<void> {

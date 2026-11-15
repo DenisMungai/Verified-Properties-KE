@@ -166,11 +166,11 @@ function exportedActions(source: string): ActionFn[] {
 
 /**
  * True when the body calls a session guard, directly or through a local helper of the same file
- * (up to three levels: `withReason` → `requireRole`, `signedInUser` → verified session).
+ * (up to three levels: `withReason` → `requireRole`, `signedInUser` → session).
  */
 function bodyIsGuarded(body: string, locals: Map<string, string>, depth = 0): boolean {
   if (GUARD.test(body) || /\bloadEditableListing\(/.test(body)) return true;
-  if (/\bawait\s+signedInUser\(\)/.test(body) && /function signedInUser\(\)[\s\S]*?emailVerified/.test([...locals.values()].join("\n"))) {
+  if (/\bawait\s+signedInUser\(\)/.test(body) && /function signedInUser\(\)[\s\S]*?getCurrentUser\(\)/.test([...locals.values()].join("\n"))) {
     return true;
   }
   if (depth >= 3) return false;
@@ -190,7 +190,6 @@ const PUBLIC_ACTIONS: Record<string, { file: string; policies: string[]; why: st
   signUpAction: { file: "src/app/(auth)/actions.ts", policies: ["signUpPerIp"], why: "creating an account" },
   forgotPasswordAction: { file: "src/app/(auth)/actions.ts", policies: ["resetPerEmail", "resetPerIp"], why: "requesting a reset email" },
   resetPasswordAction: { file: "src/app/(auth)/actions.ts", policies: [], why: "needs the one-time token from the reset email" },
-  resendVerificationAction: { file: "src/app/(auth)/actions.ts", policies: ["resendPerEmail"], why: "re-sending the verification email" },
   signOutAction: { file: "src/app/(auth)/actions.ts", policies: [], why: "ends only the caller's own session" },
   recordListingViewAction: { file: "src/app/properties/actions.ts", policies: ["listingViewPerVisitor"], why: "counts a public view, returns nothing" },
 };

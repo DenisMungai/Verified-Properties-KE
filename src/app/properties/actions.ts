@@ -37,8 +37,7 @@ function formText(formData: FormData, name: string): string {
 const logFailure = failureLogger("engagement");
 
 async function signedInUser() {
-  const user = await getCurrentUser();
-  return user?.emailVerified ? user : null;
+  return getCurrentUser();
 }
 
 /* -------------------------------------------------------------------------- */

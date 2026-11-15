@@ -39,7 +39,7 @@ async function Plans() {
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {visible.map((plan) => {
         const destination = checkoutPath(plan.code);
-        const href = user?.emailVerified ? destination : signInPath(destination);
+        const href = user ? destination : signInPath(destination);
         return (
           <PlanCard
             key={plan.id}

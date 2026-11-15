@@ -40,10 +40,10 @@ export async function VerificationPrice({ className }: { className?: string }) {
   );
 }
 
-/** Where "Get verified" goes: the verification page, through sign-in unless the email is verified. */
+/** Where "Get verified" goes: the verification page, through sign-in when signed out. */
 export async function getVerifiedHref(): Promise<string> {
   const user = await getCurrentUser();
-  return user?.emailVerified ? VERIFICATION_PATH : signInPath(VERIFICATION_PATH);
+  return user ? VERIFICATION_PATH : signInPath(VERIFICATION_PATH);
 }
 
 export async function GetVerifiedLink({ variant = "secondary", size = "lg" }: { variant?: ButtonVariant; size?: ButtonSize }) {

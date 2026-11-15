@@ -41,7 +41,7 @@ export interface Account {
   email: string;
 }
 
-/** Fills and submits the sign-up form, then follows the confirmation link (auto sign-in). */
+/** Fills and submits the sign-up form (signs in immediately), then follows the confirmation link. */
 export async function signUpAndConfirm(
   page: Page,
   { name, email, intent = "find" }: Account & { intent?: "find" | "list" },
@@ -54,8 +54,10 @@ export async function signUpAndConfirm(
   await form.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
   const offset = logOffset();
   await form.getByRole("button", { name: "Create account" }).click();
-  await expect(page).toHaveURL(/\/check-email/);
+  await expect(page).not.toHaveURL(/\/sign-up/);
 
+  // Still confirm the address: invite matching and email alerts require a verified email.
+  // The link's callback returns to where sign-up landed (onboarding for listers).
   const link = await waitForEmailLink(offset, { to: email, subject: /Confirm your email/ });
   await page.goto(link);
 }

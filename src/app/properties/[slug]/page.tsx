@@ -117,7 +117,7 @@ async function ListingDetail({ params }: { params: Params }) {
   const db = getDb();
 
   const user = await getCurrentUser();
-  const signedIn = user?.emailVerified ? user : null;
+  const signedIn = user;
   const [mine, conversationId] = signedIn
     ? await Promise.all([
         getManageableListing(db, signedIn.id, listing.id).then(Boolean),

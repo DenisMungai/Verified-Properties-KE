@@ -33,8 +33,7 @@ function logFailure(action: string, error: unknown): void {
 }
 
 async function signedInUser() {
-  const user = await getCurrentUser();
-  return user?.emailVerified ? user : null;
+  return getCurrentUser();
 }
 
 /** Null when allowed, or the message to show. */

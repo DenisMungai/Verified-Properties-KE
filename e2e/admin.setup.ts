@@ -38,7 +38,6 @@ const WARM_ROUTES = [
   "/moderation",
   "/sign-in",
   "/forgot-password",
-  "/check-email",
   "/account",
   "/account/onboarding",
   "/account/profile",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PASSWORD_MIN = 10;
+export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
 const email = z

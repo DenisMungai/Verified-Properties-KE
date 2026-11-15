@@ -12,10 +12,10 @@ describe("signUpSchema", () => {
     expect(parsed.email).toBe("wanjiru@example.com");
   });
 
-  it("enforces password length 10-128", () => {
-    expect(signUpSchema.safeParse({ ...valid, password: "short-pw1" }).success).toBe(false);
+  it("enforces password length 8-128", () => {
+    expect(signUpSchema.safeParse({ ...valid, password: "short-7" }).success).toBe(false);
     expect(signUpSchema.safeParse({ ...valid, password: "x".repeat(129) }).success).toBe(false);
-    expect(signUpSchema.safeParse({ ...valid, password: "x".repeat(10) }).success).toBe(true);
+    expect(signUpSchema.safeParse({ ...valid, password: "x".repeat(8) }).success).toBe(true);
   });
 
   it("only accepts the two intents and drops unknown fields such as role", () => {

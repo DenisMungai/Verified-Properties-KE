@@ -19,7 +19,6 @@ export const POLICIES = {
   signUpPerIp: { name: "sign-up:ip", limit: 5, windowSeconds: 60 * 60 },
   resetPerEmail: { name: "reset:email", limit: 3, windowSeconds: 60 * 60 },
   resetPerIp: { name: "reset:ip", limit: 10, windowSeconds: 60 * 60 },
-  resendPerEmail: { name: "resend-verification:email", limit: 3, windowSeconds: 60 * 60 },
   passwordChangePerUser: { name: "password-change:user", limit: 5, windowSeconds: 15 * 60 },
   listingCreatePerUser: { name: "listing-create:user", limit: 20, windowSeconds: 60 * 60 },
   photoUploadPerUser: { name: "photo-upload:user", limit: 80, windowSeconds: 60 * 60 },
