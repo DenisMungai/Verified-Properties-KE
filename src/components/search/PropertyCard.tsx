@@ -19,6 +19,12 @@ export const CARD_IMAGE_SIZES = "(min-width: 1280px) 440px, (min-width: 640px) 5
 /** The design's card grid: one column on phones, 2 from sm, 3 from xl. */
 export const CARD_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3";
 
+/** Explore results: 1 / 2 / 4 columns in the results column beside the 176px filter sidebar. */
+export const SEARCH_CARD_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4";
+
+/** `sizes` for `SEARCH_CARD_GRID`: four cards share the 1440px shell minus the filter sidebar. */
+export const SEARCH_CARD_IMAGE_SIZES = "(min-width: 1280px) 280px, (min-width: 640px) 50vw, 100vw";
+
 /** Home listings: 1 / 2 / 4 columns, no 3-column step, so `HOME_SLOTS` rows always fill. */
 export const HOME_CARD_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4";
 

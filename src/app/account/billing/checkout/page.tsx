@@ -13,6 +13,7 @@ import { paidAmountCovering, type Plan } from "@/db/queries/payments";
 import { getVerificationSubscription } from "@/db/queries/verification";
 import { checkoutOption } from "@/lib/billing/plan-change";
 import { planFitsPool, planTerms } from "@/lib/billing/prepare-invoice";
+import { checkoutPath } from "@/lib/billing/receipt-path";
 import { cardPaymentsEnabled } from "@/lib/card";
 import { formatNairobiDate } from "@/lib/format";
 import { getMpesaSettings } from "@/lib/mpesa";
@@ -79,10 +80,13 @@ async function VerificationCheckout({ userId, plan, phone }: { userId: string; p
 }
 
 async function Checkout({ searchParams }: { searchParams: SearchParams }) {
-  const [user, params] = await Promise.all([requireLister("/account/billing/checkout"), searchParams]);
+  const params = await searchParams;
+  const requestedCode = single(params.plan);
+  // The chosen plan is part of the guard's destination, so a lister sent to onboarding first comes
+  // back to this plan's checkout rather than having to find it again.
+  const user = await requireLister(checkoutPath(requestedCode));
   const db = getDb();
   const now = new Date();
-  const requestedCode = single(params.plan);
   if (requestedCode) {
     const verification = (await getActivePlans(db, "verification")).find((plan) => plan.code === requestedCode);
     if (verification) {
@@ -122,9 +126,8 @@ async function Checkout({ searchParams }: { searchParams: SearchParams }) {
     ...checkoutOption({ current, target: planTerms(candidate), now, coveringPaidAmountKes: covering }),
   }));
 
-  const requested = single(params.plan);
   const defaultCode =
-    options.find((option) => option.code === requested)?.code ??
+    options.find((option) => option.code === requestedCode)?.code ??
     options.find((option) => option.isCurrent)?.code ??
     options[0].code;
 

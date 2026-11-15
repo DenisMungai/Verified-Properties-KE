@@ -1,4 +1,4 @@
-import { CARD_GRID, PropertyCard, type PropertyCardData } from "./PropertyCard";
+import { PropertyCard, SEARCH_CARD_GRID, SEARCH_CARD_IMAGE_SIZES, type PropertyCardData } from "./PropertyCard";
 import type { SaveButtonProps } from "@/components/listing/SaveButton";
 
 /**
@@ -23,11 +23,12 @@ export function VerifiedStrip({
           Paid placement for verified listers that match your search. They also appear in their usual place below.
         </p>
       </div>
-      <ul className={CARD_GRID}>
+      {/* The results' grid, so the strip's cards are the same width as the ones below it. */}
+      <ul className={SEARCH_CARD_GRID}>
         {listings.map((listing, index) => (
           <li key={listing.id} className="flex">
             {/* The strip sits above the results, so its first photo is the likely LCP. */}
-            <PropertyCard listing={listing} save={saveFor(listing.id)} eager={index === 0} />
+            <PropertyCard listing={listing} save={saveFor(listing.id)} sizes={SEARCH_CARD_IMAGE_SIZES} eager={index === 0} />
           </li>
         ))}
       </ul>

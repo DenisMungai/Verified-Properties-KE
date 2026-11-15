@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Suspense, cache } from "react";
 import { Heart, Phone, Plus, UserRound } from "lucide-react";
 import { ComparisonPanel, EngagementCards } from "@/components/account/ListerStats";
 import { PageHeading } from "@/components/account/PageHeading";
 import { FormAlert } from "@/components/forms/FormAlert";
+import { ListingImage } from "@/components/listings/ListingImage";
 import { planUsageSummary } from "@/components/listings/PlanUsagePanel";
+import { listingHref } from "@/components/search/PropertyCard";
 import { Badge, EmptyState, Skeleton, VerifiedBadge, buttonClasses } from "@/components/ui";
 import { getDb } from "@/db";
 import { getListingPlanUsage, type ListingPlanUsage } from "@/db/queries/billing";
 import { getListerProfile } from "@/db/queries/lister-profiles";
+import { savedListings } from "@/db/queries/public-listings";
 import { remainingSlots } from "@/lib/billing/entitlements";
 import { firstName } from "@/lib/email/templates";
+import { formatKes } from "@/lib/format";
 import { greetingFor } from "@/lib/greeting";
 import { displayKenyanPhone } from "@/lib/kenya";
 import { LISTER_ROLES, LISTER_TYPE_LABELS, hasAnyRole } from "@/lib/roles";
+import { RENT_SUFFIX, cardImageAlt } from "@/lib/search/card";
+import { SEARCH_PATH } from "@/lib/search/params";
 import { requireUser } from "@/lib/session";
+import { publicImageBaseUrl } from "@/lib/storage";
 import { loadListerStats } from "@/lib/stats/load";
 import { loadListerVerification } from "@/lib/verification/load";
 import { viewBadge, type ListerView } from "@/lib/verification/view";
@@ -81,6 +89,70 @@ function ActiveListingsCard({ usage }: { usage: ListingPlanUsage }) {
           {hasPlan ? "Manage plan" : "Choose a plan"}
         </Link>
       </div>
+    </section>
+  );
+}
+
+/** How many saves the overview previews before sending the user to the full list. */
+const SAVED_PREVIEW = 3;
+
+/**
+ * The newest saves, or the empty state when there are none. Shows what the shortlist actually
+ * holds: the card used to promise "saved homes will appear here" even to someone with a shortlist.
+ */
+async function SavedPanel({ userId }: { userId: string }) {
+  // Only listings that are still published count, which reads the clock.
+  await connection();
+  const saved = await savedListings(getDb(), userId);
+  if (saved.length === 0) {
+    return (
+      <EmptyState
+        icon={<Heart />}
+        title="Saved homes will appear here"
+        description="Tap the heart on any listing to keep it on your shortlist."
+        action={
+          <Link href={SEARCH_PATH} className={buttonClasses({ variant: "secondary" })}>
+            Explore properties
+          </Link>
+        }
+      />
+    );
+  }
+  return (
+    <section aria-labelledby="saved-heading" className="flex flex-col gap-4 rounded-lg border border-line bg-white p-5">
+      <div className="flex items-center justify-between gap-4">
+        <h2 id="saved-heading" className="text-title">
+          Saved properties
+        </h2>
+        <Badge>{saved.length}</Badge>
+      </div>
+      <ul className="flex flex-col gap-3">
+        {saved.slice(0, SAVED_PREVIEW).map((listing) => (
+          <li key={listing.id} className="flex items-center gap-3">
+            <ListingImage
+              baseUrl={publicImageBaseUrl(listing.coverKey)}
+              alt={cardImageAlt(listing)}
+              sizes="80px"
+              className="w-20 shrink-0 rounded-md"
+            />
+            <div className="flex min-w-0 flex-col">
+              <Link
+                href={listingHref(listing.slug)}
+                className="block truncate text-small font-medium text-ink underline-offset-4 hover:underline"
+              >
+                {listing.title}
+              </Link>
+              <p className="tabular text-micro text-slate-600">
+                {formatKes(listing.priceKes)}
+                {listing.rentPeriod && <> {RENT_SUFFIX[listing.rentPeriod]}</>}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Link href="/account/saved" className={buttonClasses({ variant: "secondary", className: "self-start" })}>
+        {saved.length > SAVED_PREVIEW ? `View all ${saved.length} saved` : "View saved properties"}
+      </Link>
     </section>
   );
 }
@@ -166,16 +238,9 @@ async function Overview({ searchParams }: { searchParams: SearchParams }) {
             </Link>
           </section>
         )}
-        <EmptyState
-          icon={<Heart />}
-          title="Saved homes will appear here"
-          description="Tap the heart on any listing to keep it on your shortlist."
-          action={
-            <Link href="/" className={buttonClasses({ variant: "secondary" })}>
-              Explore properties
-            </Link>
-          }
-        />
+        <Suspense fallback={<Skeleton className="h-56 rounded-lg" />}>
+          <SavedPanel userId={user.id} />
+        </Suspense>
       </div>
     </>
   );

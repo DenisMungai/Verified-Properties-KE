@@ -7,7 +7,12 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { FilterDrawer } from "@/components/search/FilterDrawer";
 import { FilterPanel } from "@/components/search/FilterPanel";
 import { Pagination } from "@/components/search/Pagination";
-import { CARD_GRID, PropertyCard, PropertyGridSkeleton } from "@/components/search/PropertyCard";
+import {
+  PropertyCard,
+  PropertyGridSkeleton,
+  SEARCH_CARD_GRID,
+  SEARCH_CARD_IMAGE_SIZES,
+} from "@/components/search/PropertyCard";
 import { ResultsHeader } from "@/components/search/ResultsHeader";
 import { SearchBar } from "@/components/search/SearchBar";
 import { SearchPageSkeleton } from "@/components/search/SearchPageSkeleton";
@@ -101,10 +106,15 @@ async function Results({ href, filters }: { href: string; filters: SearchFilters
         <h2 id="results-heading" className="sr-only">
           Results, page {result.page} of {result.pageCount}
         </h2>
-        <ul className={CARD_GRID}>
+        <ul className={SEARCH_CARD_GRID}>
           {toCardData(result.items).map((listing, index) => (
             <li key={listing.id} className="flex">
-              <PropertyCard listing={listing} save={saveFor(listing.id)} eager={index === 0 && result.verifiedStrip.length === 0} />
+              <PropertyCard
+                listing={listing}
+                save={saveFor(listing.id)}
+                sizes={SEARCH_CARD_IMAGE_SIZES}
+                eager={index === 0 && result.verifiedStrip.length === 0}
+              />
             </li>
           ))}
         </ul>
@@ -161,7 +171,7 @@ async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
               </span>
             }
           />
-          <Suspense key={href} fallback={<PropertyGridSkeleton />}>
+          <Suspense key={href} fallback={<PropertyGridSkeleton count={8} grid={SEARCH_CARD_GRID} />}>
             <Results href={href} filters={filters} />
           </Suspense>
         </div>

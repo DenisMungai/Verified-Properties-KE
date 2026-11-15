@@ -1,6 +1,6 @@
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Skeleton } from "@/components/ui";
-import { PropertyGridSkeleton } from "./PropertyCard";
+import { PropertyGridSkeleton, SEARCH_CARD_GRID } from "./PropertyCard";
 
 /** The /properties layout while the search streams in. */
 export function SearchPageSkeleton() {
@@ -13,7 +13,7 @@ export function SearchPageSkeleton() {
         <Skeleton className="h-32 w-full rounded-xl md:h-14" />
         <div className="grid gap-gutter md:grid-cols-[176px_minmax(0,1fr)]">
           <Skeleton className="hidden w-full rounded-lg md:block md:h-[32rem]" />
-          <PropertyGridSkeleton />
+          <PropertyGridSkeleton count={8} grid={SEARCH_CARD_GRID} />
         </div>
       </div>
     </PageContainer>

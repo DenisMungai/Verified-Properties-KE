@@ -73,7 +73,8 @@ Design rules that are easy to break:
   popovers `rounded-xl` (the home hero is full-bleed with square corners), pills `rounded-full`; no `rounded-2xl`+. No drop shadows except
   `hover:shadow-sm` on property cards; 1px `border-line` separates surfaces.
 - Layout: `PageContainer` is 1440px (`width="text"` 1160px); property grids use `CARD_GRID`
-  (1 / 2 / 3 columns; home uses `HOME_CARD_GRID`, 1 / 2 / 4; 16:9 photo, price first, `p-4`;
+  (1 / 2 / 3 columns; home uses `HOME_CARD_GRID` and Explore results plus their verified strip use
+  `SEARCH_CARD_GRID`, both 1 / 2 / 4; 16:9 photo, price first, `p-4`;
   lister avatar or initials in the footer); other card padding `p-3`, panels
   `p-5`/`p-6`.
 - Colours come from `tailwind.config.ts` tokens: Forest `emerald-600`, Deep green `emerald-700`,

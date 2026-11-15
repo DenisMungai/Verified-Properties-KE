@@ -50,6 +50,65 @@ interface Staged {
 const PARALLEL_UPLOADS = 2;
 const HINT = `JPEG, PNG or WebP · up to 8 MB · at least ${MIN_PHOTO_WIDTH} × ${MIN_PHOTO_HEIGHT} · up to ${MAX_PHOTOS_PER_LISTING} photos`;
 
+/**
+ * One tap writes a usable description, so a 20-photo listing doesn't need 20 typed descriptions
+ * on a phone keyboard. Each label is longer than `PHOTO_ALT_MIN`, and the field stays editable so
+ * detail can be added ("Living room" → "Living room with balcony view").
+ */
+const ALT_SUGGESTIONS = [
+  "Living room",
+  "Kitchen",
+  "Bedroom",
+  "Bathroom",
+  "Dining area",
+  "Balcony view",
+  "Exterior view",
+  "Compound",
+  "Parking area",
+] as const;
+
+function AltSuggestions({
+  hintId,
+  value,
+  disabled,
+  onPick,
+}: {
+  hintId: string;
+  value: string;
+  disabled?: boolean;
+  onPick: (text: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p id={hintId} className="text-micro text-slate-600">
+        Or tap one and edit it:
+      </p>
+      <ul aria-labelledby={hintId} className="flex flex-wrap gap-1.5">
+        {ALT_SUGGESTIONS.map((label) => {
+          const picked = value.trim() === label;
+          return (
+            <li key={label}>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={picked}
+                onClick={() => onPick(label)}
+                className={cn(
+                  "inline-flex min-h-control-sm items-center rounded-full border px-3 text-micro font-medium transition-colors",
+                  picked ? "border-emerald-600 bg-emerald-600 text-white" : "border-line-strong bg-white text-ink hover:border-ink",
+                  "disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-muted disabled:text-slate-600",
+                )}
+              >
+                {label}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const altReady = (alt: string) => alt.trim().length >= PHOTO_ALT_MIN;
 const isActive = (state: StagedState) => state === "waiting" || state === "uploading" || state === "processing";
 
@@ -410,27 +469,30 @@ function StagedRow({
         {item.state === "invalid" ? (
           <p className="break-words text-small font-medium text-ink">{item.file.name}</p>
         ) : (
-          <Field
-            id={fieldId}
-            label="Describe this photo"
-            hint={`At least ${PHOTO_ALT_MIN} characters, e.g. “Living room with balcony view”. Read aloud to people using screen readers.`}
-            error={
-              tooShort
-                ? `Add ${PHOTO_ALT_MIN - typed} more character${PHOTO_ALT_MIN - typed === 1 ? "" : "s"} (at least ${PHOTO_ALT_MIN}).`
-                : undefined
-            }
-            required
-          >
-            {(control) => (
-              <Input
-                {...control}
-                value={item.alt}
-                maxLength={PHOTO_ALT_MAX}
-                disabled={active}
-                onChange={(event) => onAlt(event.target.value)}
-              />
-            )}
-          </Field>
+          <>
+            <Field
+              id={fieldId}
+              label="Describe this photo"
+              hint={`At least ${PHOTO_ALT_MIN} characters. Read aloud to people using screen readers.`}
+              error={
+                tooShort
+                  ? `Add ${PHOTO_ALT_MIN - typed} more character${PHOTO_ALT_MIN - typed === 1 ? "" : "s"} (at least ${PHOTO_ALT_MIN}).`
+                  : undefined
+              }
+              required
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  value={item.alt}
+                  maxLength={PHOTO_ALT_MAX}
+                  disabled={active}
+                  onChange={(event) => onAlt(event.target.value)}
+                />
+              )}
+            </Field>
+            <AltSuggestions hintId={`${fieldId}-suggestions`} value={item.alt} disabled={active} onPick={onAlt} />
+          </>
         )}
         {active && (
           <div
@@ -526,6 +588,7 @@ function PhotoRow({
                 <Input {...control} value={alt} maxLength={PHOTO_ALT_MAX} onChange={(event) => setAlt(event.target.value)} />
               )}
             </Field>
+            <AltSuggestions hintId={`${fieldId}-suggestions`} value={alt} disabled={disabled} onPick={setAlt} />
             <div className="flex gap-2">
               <Button type="submit" variant="secondary" disabled={disabled || !altReady(alt)}>
                 Save description
