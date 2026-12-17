@@ -85,6 +85,30 @@ export async function retryableDeliveries(db: DbExecutor, now: Date, limit: numb
   return rows.map((row) => ({ ...row, kind: row.kind as DeliveryKind }));
 }
 
+/**
+ * When the next delivery becomes retryable, for the wake gate (prompt `jobs-redis-wake-gate`):
+ * the earliest of a failed row's backoff and an abandoned `pending` row's cutoff, among rows with
+ * attempts left. Null when nothing is outstanding. Mirrors `retryable`, so the two can't drift.
+ */
+export async function nextRetryableDeliveryAt(db: DbExecutor): Promise<Date | null> {
+  const nextAt = sql<Date | null>`min(case
+    when ${nd.status} = 'failed'
+      then ${nd.updatedAt} + make_interval(mins => ${RETRY_BACKOFF_MIN} * ${nd.attempts})
+    else ${nd.updatedAt} + make_interval(mins => ${STUCK_PENDING_MIN})
+  end)`;
+  const [row] = await db
+    .select({ nextAt })
+    .from(nd)
+    .where(
+      and(
+        inArray(nd.kind, ["message_alert", "payment_receipt"]),
+        lt(nd.attempts, DELIVERY_MAX_ATTEMPTS),
+        inArray(nd.status, ["failed", "pending"]),
+      ),
+    );
+  return row?.nextAt ?? null;
+}
+
 /** Rows older than the retention window, whatever their status. */
 export async function pruneDeliveries(db: DbExecutor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - DELIVERY_RETENTION_DAYS * 24 * 60 * MINUTE_MS);

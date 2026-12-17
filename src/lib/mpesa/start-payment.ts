@@ -4,6 +4,7 @@ import type { PlanChangeKind } from "@/lib/billing/plan-change";
 import { IN_FLIGHT_SECONDS } from "@/lib/billing/constants";
 import { PURCHASE_MESSAGES, preparePlanInvoice, resolvePurchase, type PurchaseRefusal } from "@/lib/billing/prepare-invoice";
 import { formatKes } from "@/lib/format";
+import { schedulePaymentCheckWake } from "@/lib/jobs/wake";
 import { maskPhone, normalizeKenyanPhone } from "@/lib/kenya";
 import { providerCode } from "@/lib/monitoring/log-safe";
 import { POLICIES, checkRateLimits, rateLimitKey, tooManyAttemptsMessage } from "@/lib/rate-limit";
@@ -130,6 +131,8 @@ export async function startPlanPayment(
   console.info(
     `[mpesa] stk push sent invoice=${invoice.invoiceNumber} checkout=${pushed.checkoutRequestId} phone=${maskPhone(phone.e164)}`,
   );
+  // This payment needs checking if the callback never settles it (prompt `jobs-redis-wake-gate`).
+  await schedulePaymentCheckWake(deps.now(), deps.wakeGate);
 
   return {
     ok: true,

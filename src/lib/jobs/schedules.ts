@@ -1,4 +1,5 @@
 import type { JobName } from "./types";
+import { WAKE_FLOOR_MIN } from "./wake";
 
 /**
  * QStash schedules (prompt S9 decision 14). Crons are UTC; Nairobi is UTC+3 with no daylight
@@ -20,16 +21,21 @@ export const JOB_SCHEDULES: Record<JobName, { cron: string; nairobi: string }> =
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 
-/** How often each job runs, for the admin page's "Overdue" check (2× this with no finished run). */
+/**
+ * How often each job runs, for the admin page's "Overdue" check (2× this with no finished run).
+ * The two gated jobs are the wake-gate floor, not their cron: they still fire every 5 and 15
+ * minutes, but a tick with nothing due finishes without writing a run (prompt
+ * `jobs-redis-wake-gate`), so only the floor says how stale "no finished run" may legitimately get.
+ */
 export const JOB_INTERVAL_MS: Record<JobName, number> = {
   "grace-expiry": HOUR,
   "plan-changes": HOUR,
-  "payment-checks": 15 * MINUTE,
+  "payment-checks": WAKE_FLOOR_MIN * MINUTE,
   "renewal-reminders": 24 * HOUR,
   reconciliation: 24 * HOUR,
   "storage-cleanup": 24 * HOUR,
   "verification-lifecycle": 24 * HOUR,
-  notifications: 5 * MINUTE,
+  notifications: WAKE_FLOOR_MIN * MINUTE,
   "review-reminders": 24 * HOUR,
 };
 

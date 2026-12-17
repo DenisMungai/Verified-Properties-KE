@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { DbExecutor } from "@/db/executor";
 import * as schema from "@/db/schema";
 import { parseServerEnv } from "@/lib/env";
+import { hasOpenPendingPayments } from "@/db/queries/jobs";
+import { createMemoryWakeGate } from "@/lib/jobs/wake";
 import { createMemoryLimiter } from "@/lib/rate-limit";
 import { createFakeDaraja, type FakeDaraja } from "@/test/fake-daraja";
 import { confirmC2b, recordC2bConfirmation, validateC2b } from "./c2b";
@@ -484,5 +486,34 @@ describe.skipIf(!url)("M-Pesa payments (integration)", { timeout: 60_000 }, () =
     const started = await startOk(userId);
     await pay(started, { receipt: "SAME000001" });
     expect(await payBill(started.invoiceNumber, "2", "SAME000001")).toEqual({ outcome: "duplicate" });
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Wake gate (prompt jobs-redis-wake-gate)                                 */
+  /* ---------------------------------------------------------------------- */
+
+  it("reports an open pending payment to the wake gate, and nothing once it settles", async () => {
+    const since = () => new Date(clock.getTime() - 3 * DAY);
+    expect(await hasOpenPendingPayments(db, since())).toBe(false);
+
+    const userId = await insertUser("pay_u_wake");
+    const started = await startOk(userId);
+    // A pending STK payment is open: the gate must keep waking payment-checks.
+    expect(await hasOpenPendingPayments(db, since())).toBe(true);
+
+    await pay(started, { receipt: "WAKE000001" });
+    // Settled: nothing left to check, so the gate can let Postgres sleep.
+    expect(await hasOpenPendingPayments(db, since())).toBe(false);
+  });
+
+  it("starting a payment arms the payment-checks gate", async () => {
+    const gate = createMemoryWakeGate();
+    // Clear the cold-start allowance so the next decision reflects the marker alone.
+    await gate.shouldRun("payment-checks", clock);
+    expect(await gate.shouldRun("payment-checks", clock)).toMatchObject({ run: false });
+
+    const userId = await insertUser("pay_u_arm");
+    await startPlanPayment({ ...deps, wakeGate: gate }, { userId, planCode: "t_pay_starter", phone: PHONE });
+    expect(await gate.shouldRun("payment-checks", new Date(clock.getTime() + 3 * 60 * 1000))).toMatchObject({ run: true });
   });
 });

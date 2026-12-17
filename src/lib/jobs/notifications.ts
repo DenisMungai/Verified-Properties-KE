@@ -1,6 +1,13 @@
 import "server-only";
-import { dueMessageAlerts, messageAlertState } from "@/db/queries/message-alerts";
-import { claimDelivery, finishDelivery, reclaimDelivery, retryableDeliveries, type DeliveryKey } from "@/db/queries/notification-deliveries";
+import { dueMessageAlerts, messageAlertState, nextMessageAlertAt } from "@/db/queries/message-alerts";
+import {
+  claimDelivery,
+  finishDelivery,
+  nextRetryableDeliveryAt,
+  reclaimDelivery,
+  retryableDeliveries,
+  type DeliveryKey,
+} from "@/db/queries/notification-deliveries";
 import { resendPaymentReceipt } from "@/lib/billing/receipts";
 import {
   ALERT_BATCH,
@@ -63,10 +70,35 @@ async function retryDeliveries(deps: JobDeps, now: Date, counter: Counter): Prom
   });
 }
 
+/**
+ * When the gate should wake this job again: the earliest of the next streak becoming alertable and
+ * the next delivery retry. A truncated batch asks for the next tick so the rest goes out at once.
+ * Both reads happen inside the wake this run already paid for.
+ */
+async function nextWakeAt(deps: JobDeps, now: Date, counter: Counter): Promise<Date | null> {
+  const truncated =
+    (counter.counts.alertsDue ?? 0) >= (deps.batchSize ?? ALERT_BATCH) || (counter.counts.retriesDue ?? 0) >= (deps.batchSize ?? RETRY_BATCH);
+  if (truncated) return now;
+  const [alertAt, retryAt] = await Promise.all([
+    nextMessageAlertAt(deps.db, {
+      from: new Date(now.getTime() - ALERT_MAX_AGE_H * HOUR_MS),
+      dueBefore: new Date(now.getTime() - ALERT_DELAY_MIN * MINUTE_MS),
+    }),
+    nextRetryableDeliveryAt(deps.db),
+  ]);
+  // A streak alerts `ALERT_DELAY_MIN` after its first unread message.
+  const alertDue = alertAt ? new Date(new Date(alertAt).getTime() + ALERT_DELAY_MIN * MINUTE_MS) : null;
+  const retryDue = retryAt ? new Date(retryAt) : null;
+  if (!alertDue) return retryDue;
+  if (!retryDue) return alertDue;
+  return alertDue < retryDue ? alertDue : retryDue;
+}
+
 export async function runNotifications(deps: JobDeps): Promise<JobResult> {
   const now = deps.now();
   const counter = new Counter("notifications");
   await sendDueAlerts(deps, now, counter);
   await retryDeliveries(deps, now, counter);
+  if (deps.wake) await deps.wake.gate.settle("notifications", deps.wake.marker, await nextWakeAt(deps, now, counter));
   return { status: "ok", counts: counter.counts };
 }

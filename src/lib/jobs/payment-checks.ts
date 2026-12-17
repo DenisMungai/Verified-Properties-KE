@@ -1,5 +1,5 @@
 import "server-only";
-import { noCallbackStkPaymentIds, pendingCardPayments, unsettledStkPaymentIds } from "@/db/queries/jobs";
+import { hasOpenPendingPayments, noCallbackStkPaymentIds, pendingCardPayments, unsettledStkPaymentIds } from "@/db/queries/jobs";
 import { DAY_MS } from "@/lib/billing/constants";
 import { closeStaleCardPayment, DECLINED_STATUSES, settleCardPayment } from "@/lib/card/settle-card";
 import { settleStkPayment, settleStkWithoutCallback } from "@/lib/mpesa/settle";
@@ -73,10 +73,22 @@ async function checkCards(deps: JobDeps, now: Date, counter: Counter): Promise<v
   });
 }
 
+/**
+ * While any payment is still open the gate keeps waking this job on its normal cadence; once none
+ * is, the marker clears and Postgres sleeps until the next checkout arms it again (prompt
+ * `jobs-redis-wake-gate`). The thresholds themselves are unchanged — this only decides whether a
+ * tick is worth a connection.
+ */
+async function nextWakeAt(deps: JobDeps, now: Date): Promise<Date | null> {
+  const open = await hasOpenPendingPayments(deps.db, new Date(now.getTime() - CHECK_WINDOW_MS));
+  return open ? now : null;
+}
+
 export async function runPaymentChecks(deps: JobDeps): Promise<JobResult> {
   const now = deps.now();
   const counter = new Counter("payment-checks");
   await checkStk(deps, now, counter);
   await checkCards(deps, now, counter);
+  if (deps.wake) await deps.wake.gate.settle("payment-checks", deps.wake.marker, await nextWakeAt(deps, now));
   return { status: "ok", counts: counter.counts };
 }

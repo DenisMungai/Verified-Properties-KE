@@ -7,6 +7,7 @@ import { reportMessage, type MessageReportResult } from "@/db/queries/message-mo
 import { blockUser, sendMessage, unblockUser, type SendResult } from "@/db/queries/messaging";
 import { withTransaction } from "@/db/tx";
 import { type ActionState, fieldErrorsFrom, GENERIC_FAILURE, keepValues } from "@/lib/action-state";
+import { scheduleMessageAlertWake } from "@/lib/jobs/wake";
 import { errorName } from "@/lib/log";
 import { POLICIES, RateLimitUnavailableError, checkRateLimits, rateLimitKey, tooManyAttemptsMessage, type RateLimitPolicy } from "@/lib/rate-limit";
 import { getCurrentUser } from "@/lib/session";
@@ -72,6 +73,8 @@ export async function sendMessageAction(_prev: ActionState, formData: FormData):
   }
   // A double send: the first one landed, so this one succeeds quietly.
   if (!result.ok && result.reason !== "duplicate") return { formError: SEND_REFUSALS[result.reason], values };
+  // Let the notifications job know an alert comes due (prompt `jobs-redis-wake-gate`).
+  await scheduleMessageAlertWake(new Date());
   refresh();
   return { ok: true };
 }

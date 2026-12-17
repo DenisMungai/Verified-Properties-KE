@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { failureLogger } from "@/lib/log";
+import { scheduleMessageAlertWake } from "@/lib/jobs/wake";
 import { conversationHref } from "@/lib/messaging/paths";
 import { setFavorite } from "@/db/queries/favorites";
 import { createInquiry, type InquiryResult } from "@/db/queries/inquiries";
@@ -104,6 +105,9 @@ export async function sendInquiryAction(_prev: ActionState, formData: FormData):
     return { formError: GENERIC_FAILURE, values };
   }
   if (!result.ok) return { formError: INQUIRY_REFUSALS[result.reason], values };
+
+  // Let the notifications job know an alert comes due (prompt `jobs-redis-wake-gate`).
+  await scheduleMessageAlertWake(new Date());
 
   // The inquiry is now the first message of a conversation (prompt S15 decisions 1 and 4): the
   // buyer lands in it, with the lister's contact details the inquiry unlocked in its header.

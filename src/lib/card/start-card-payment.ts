@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { insertCardPayment, recordPaymentEvent } from "@/db/queries/payments";
 import type { PlanChangeKind } from "@/lib/billing/plan-change";
 import { PURCHASE_MESSAGES, preparePlanInvoice, resolvePurchase, type PurchaseRefusal } from "@/lib/billing/prepare-invoice";
+import { schedulePaymentCheckWake } from "@/lib/jobs/wake";
 import { providerCode } from "@/lib/monitoring/log-safe";
 import { POLICIES, checkRateLimits, rateLimitKey, tooManyAttemptsMessage } from "@/lib/rate-limit";
 import { CARD_RETURN_PATH, cardReference, isPaystackCheckoutUrl } from "./config";
@@ -72,6 +73,8 @@ export async function startCardPayment(
     payload: { reference, amountKes: invoice.amountKes, gateway: deps.gateway.kind, mode: deps.settings.mode },
   });
   console.info(`[card] init invoice=${invoice.invoiceNumber} reference=${reference}`);
+  // This payment needs verifying if the payer never returns (prompt `jobs-redis-wake-gate`).
+  await schedulePaymentCheckWake(deps.now(), deps.wakeGate);
   return {
     ok: true,
     paymentId: payment.id,

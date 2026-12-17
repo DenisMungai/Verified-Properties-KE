@@ -147,6 +147,20 @@ export async function noCallbackStkPaymentIds(db: DbExecutor, since: Date, start
 }
 
 /**
+ * Whether any pending payment is still inside the check window, for the wake gate (prompt
+ * `jobs-redis-wake-gate`). While one is open the job keeps polling on its normal cadence; once
+ * none is, the marker clears and Postgres is left to sleep until the next checkout.
+ */
+export async function hasOpenPendingPayments(db: DbExecutor, since: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.status, "pending"), inArray(payments.method, ["stk_push", "card"]), gt(payments.createdAt, since)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
  * Pending card payments started within `[since, startedBy]` with no Verify since `verifiedBefore`,
  * newest first, with their start time so the job can tell stale ones apart.
  */

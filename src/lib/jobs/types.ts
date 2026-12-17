@@ -3,6 +3,7 @@ import type { CardDeps } from "@/lib/card/deps";
 import type { PaymentDeps } from "@/lib/mpesa/deps";
 import type { SmsTransport } from "@/lib/sms/send";
 import type { ObjectStore } from "@/lib/storage/object-store";
+import type { JobWake } from "./wake";
 
 /**
  * Background jobs (prompt S9). Each job selects only rows still to do, then locks and re-checks
@@ -37,6 +38,11 @@ export interface JobDeps extends Pick<BillingDeps, "db" | "withTransaction" | "n
   storage: { public: ObjectStore; private: ObjectStore } | null;
   /** Overrides the job's default batch size (tests, `jobs:run --batch`). */
   batchSize?: number;
+  /**
+   * Set for a gated job that the wake gate let through, so it can settle its own marker
+   * (prompt `jobs-redis-wake-gate`). Absent for ungated jobs and for `npm run jobs:run`.
+   */
+  wake?: JobWake;
 }
 
 /** Counts and ids only: never phones, emails, names or receipts. */

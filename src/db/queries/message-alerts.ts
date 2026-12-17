@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, isNull, lte, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lte, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { DbExecutor } from "@/db/executor";
 import { conversations as c, messages as m, notificationDeliveries as nd, properties as p, userBlocks, users } from "@/db/schema";
@@ -92,6 +92,40 @@ export async function dueMessageAlerts(
     .orderBy(asc(first.firstAt))
     .limit(limit);
   return rows.map((row) => ({ ...row, read: false }));
+}
+
+/**
+ * The earliest unread streak that is *not yet* due, for the wake gate (prompt
+ * `jobs-redis-wake-gate`). Same predicates as `dueMessageAlerts` with the due bound flipped, so
+ * the job can re-arm its marker at the moment the next streak becomes alertable. Null when none.
+ */
+export async function nextMessageAlertAt(db: DbExecutor, window: { from: Date; dueBefore: Date }): Promise<Date | null> {
+  const first = db
+    .selectDistinctOn([m.conversationId, m.senderUserId], {
+      conversationId: m.conversationId,
+      senderUserId: m.senderUserId,
+      messageId: m.id,
+      firstAt: m.createdAt,
+    })
+    .from(m)
+    .where(and(isNull(m.readAt), isNull(m.removedAt), gte(m.createdAt, window.from)))
+    .orderBy(m.conversationId, m.senderUserId, asc(m.createdAt), asc(m.id))
+    .as("first_unread");
+
+  const [row] = await db
+    .select({ firstAt: first.firstAt })
+    .from(first)
+    .innerJoin(c, eq(c.id, first.conversationId))
+    .innerJoin(users, eq(users.id, otherThan(first.senderUserId)))
+    .where(
+      and(
+        gt(first.firstAt, window.dueBefore),
+        sql`not exists (select 1 from ${nd} where ${nd.kind} = 'message_alert' and ${nd.ref} = ${first.messageId}::text and ${nd.recipientUserId} = ${users.id})`,
+      ),
+    )
+    .orderBy(asc(first.firstAt))
+    .limit(1);
+  return row?.firstAt ?? null;
 }
 
 /** The current state of one streak, for a retry. Null when the message or recipient is gone. */

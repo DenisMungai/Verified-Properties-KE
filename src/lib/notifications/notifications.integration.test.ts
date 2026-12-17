@@ -10,6 +10,10 @@ import { runNotifications } from "@/lib/jobs/notifications";
 import { runReviewReminders } from "@/lib/jobs/review-reminders";
 import { runStorageCleanup } from "@/lib/jobs/storage-cleanup";
 import type { JobDeps } from "@/lib/jobs/types";
+import { createMemoryWakeGate, type WakeGate } from "@/lib/jobs/wake";
+import { nextMessageAlertAt } from "@/db/queries/message-alerts";
+import { nextRetryableDeliveryAt } from "@/db/queries/notification-deliveries";
+import { ALERT_DELAY_MIN, MINUTE_MS } from "@/lib/notifications/constants";
 
 /**
  * S16 notifications against the Neon test branch (TEST_DATABASE_URL), with a movable clock and a
@@ -313,5 +317,69 @@ describe.skipIf(!url)("notifications (integration)", { timeout: 120_000 }, () =>
     expect(runs.rows.map((r) => r.job)).toEqual(["s16n-new"]);
     const kept = await client.query(`select ref from notification_deliveries where recipient_user_id = 's16n_admin'`);
     expect(kept.rows.map((r) => r.ref)).toEqual(["2031-03-10"]);
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* Wake gate (prompt jobs-redis-wake-gate)                                 */
+  /* ---------------------------------------------------------------------- */
+
+  /** One gated run: ask the gate, then let the job settle the marker it was given. */
+  async function settleThrough(gate: WakeGate): Promise<void> {
+    const decision = await gate.shouldRun("notifications", clock);
+    expect(decision.run).toBe(true);
+    await runNotifications({ ...deps, wake: { gate, marker: decision.marker } });
+  }
+
+  it("nextMessageAlertAt finds the streak that is not yet due, and nothing once it is", async () => {
+    const window = () => ({
+      from: new Date(clock.getTime() - 24 * HOUR),
+      dueBefore: new Date(clock.getTime() - ALERT_DELAY_MIN * MINUTE_MS),
+    });
+    // The inquiry message is 0 minutes old: due in 5, so it is "not yet due" now.
+    const pending = await nextMessageAlertAt(db, window());
+    expect(pending).not.toBeNull();
+
+    at(6 * MIN);
+    // Now it is past the delay, so it is due rather than pending, and drops out of this query.
+    expect(await nextMessageAlertAt(db, window())).toBeNull();
+
+    await runNotifications(deps);
+    expect(listerEmails()).toHaveLength(1);
+    // Alerted: no longer a candidate at all.
+    expect(await nextMessageAlertAt(db, window())).toBeNull();
+  });
+
+  it("nextRetryableDeliveryAt reports a failed delivery's backoff and clears when it is sent", async () => {
+    expect(await nextRetryableDeliveryAt(db)).toBeNull();
+
+    failEmails = 1;
+    at(6 * MIN);
+    await runNotifications(deps);
+    expect(await deliveries("s16n_lister")).toMatchObject([{ status: "failed", attempts: 1 }]);
+
+    const retryAt = await nextRetryableDeliveryAt(db);
+    expect(retryAt).not.toBeNull();
+    // 10 minutes per attempt from the failure, so ahead of now but inside the hour.
+    expect(new Date(retryAt as Date).getTime()).toBeGreaterThan(clock.getTime());
+
+    at(11 * MIN);
+    await runNotifications(deps);
+    expect(await deliveries("s16n_lister")).toMatchObject([{ status: "sent" }]);
+    expect(await nextRetryableDeliveryAt(db)).toBeNull();
+  });
+
+  it("the notifications gate re-arms for a pending streak and clears once nothing is left", async () => {
+    const gate = createMemoryWakeGate();
+    // A fresh streak is due in 5 minutes, so the run must leave the gate armed for it.
+    await settleThrough(gate);
+    expect(await gate.shouldRun("notifications", clock)).toMatchObject({ run: false });
+    at(ALERT_DELAY_MIN * MINUTE_MS + 1000);
+    expect(await gate.shouldRun("notifications", clock)).toMatchObject({ run: true });
+
+    // Send the alert, leaving nothing outstanding: the gate clears.
+    await settleThrough(gate);
+    expect(listerEmails()).toHaveLength(1);
+    at(MIN);
+    expect(await gate.shouldRun("notifications", clock)).toMatchObject({ run: false });
   });
 });
