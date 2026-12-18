@@ -23,21 +23,13 @@ const call = (token: string) => ops.GET(new Request("http://x.test"), { params: 
 describe("GET /api/health", () => {
   beforeEach(() => { ping.mockReset(); });
 
-  it("returns only { status: ok } when the database answers", async () => {
-    ping.mockResolvedValue(undefined);
+  it("returns only { status: ok } without touching the database", async () => {
     const res = await health.GET();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "ok" });
     expect(res.headers.get("cache-control")).toBe("no-store");
-  });
-
-  it("returns 503 { status: down } and no error text when it doesn't", async () => {
-    ping.mockImplementation(async () => {
-      throw new Error("password authentication failed for user neondb_owner");
-    });
-    const res = await health.GET();
-    expect(res.status).toBe(503);
-    expect(await res.text()).toBe('{"status":"down"}');
+    // A query here every 5 minutes kept Neon's compute from ever scaling to zero.
+    expect(ping).not.toHaveBeenCalled();
   });
 });
 

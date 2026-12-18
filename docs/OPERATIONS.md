@@ -12,11 +12,19 @@ Live site: `https://verifiedpropertieske.vercel.app` (Vercel project `verified-p
 
 | What | Tool | Checks | Alerts to |
 | --- | --- | --- | --- |
-| Site and database up | UptimeRobot, every 5 min | `GET /api/health` → `200 {"status":"ok"}`; `503 {"status":"down"}` when the database doesn't answer within 3 s | the owner's email, set in UptimeRobot |
-| Jobs and payment callbacks | UptimeRobot, every 5 min | `GET /api/health/ops/<OPS_HEALTH_TOKEN>` → `200` when every check passes, `503` naming the failing checks | the owner's email, set in UptimeRobot |
+| Site up | UptimeRobot, every 5 min | `GET /api/health` → `200 {"status":"ok"}` when the site answers. It never queries the database (see the note below) | the owner's email, set in UptimeRobot |
+| Database, jobs and payment callbacks | UptimeRobot, every 60 min | `GET /api/health/ops/<OPS_HEALTH_TOKEN>` → `200` when every check passes, `503` naming the failing checks | the owner's email, set in UptimeRobot |
 | Server and browser errors | Sentry (free plan) | New issues from `onRequestError`, the browser SDK and `global-error.tsx` | the owner's email, Sentry's "notify on new issues" rule |
 
 The alert address lives only in UptimeRobot and Sentry settings, never in the repo.
+
+**Monitors and Neon's compute.** Neon scales the compute to zero only after 5 minutes with no
+queries, and the Free plan allows 100 CU-hours a month per project (about 400 hours at 0.25 CU).
+Anything that queries Postgres every 5 minutes keeps it awake all month and uses the allowance up.
+So `/api/health` doesn't touch the database, and the polling jobs go through the Redis wake gate
+(`src/lib/jobs/wake.ts`). The ops monitor does read the database (that's how it checks jobs and
+callbacks); at a 5-minute interval it alone keeps the compute awake, so run it every 60 minutes
+unless you're on a paid Neon plan.
 
 **The ops checks** (`src/lib/monitoring/rules.ts`):
 
@@ -47,9 +55,10 @@ Start every incident by writing down the time the alert arrived. Fill in an inci
 1. Open the site. If Vercel shows its own error page, check [vercel-status.com](https://www.vercel-status.com)
    and Vercel → Project → Deployments: is the latest deployment **Ready**?
 2. A deploy just went out → **roll back** (section 3) first, then investigate.
-3. Otherwise the database: Neon console → project → `production` branch → **Monitoring**. Is the
-   compute active? Check [neonstatus.com](https://neonstatus.com). A suspended compute wakes on
-   the next query; a Neon incident means waiting.
+3. `/api/health` doesn't query the database, so a database outage shows on the ops monitor
+   (`database: fail`), not here. For that: Neon console → project → `production` branch →
+   **Monitoring**. Is the compute active? Check [neonstatus.com](https://neonstatus.com). A
+   suspended compute wakes on the next query; a Neon incident means waiting.
 4. Vercel → Project → Logs, filter `/api/health`, for the error *name* (bodies never carry it).
 5. If `DATABASE_URL` was rotated or changed, confirm the Vercel value matches the Neon
    connection string for `production` (pooled), then redeploy from Git (not "Redeploy", which

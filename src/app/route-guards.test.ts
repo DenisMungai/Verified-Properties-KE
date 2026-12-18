@@ -298,7 +298,7 @@ describe("api routes", () => {
   it("returns only a status from the public health route (S21)", () => {
     const source = route("api/health");
     const bodies = [...source.matchAll(/Response\.json\((\{[^}]*\})/g)].map((m) => m[1]);
-    expect(bodies).toEqual(['{ status: "ok" }', '{ status: "down" }']);
+    expect(bodies).toEqual(['{ status: "ok" }']);
   });
 });
 
