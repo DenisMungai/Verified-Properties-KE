@@ -26,7 +26,9 @@
     "e2e:report": "playwright show-report",
     "security:sweep": "node --import tsx scripts/security-sweep.ts",
     "sentry:test": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/sentry-test.ts",
-    "maps:test": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/maps-provider-test.ts"
+    "maps:test": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/maps-provider-test.ts",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:deploy": "opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1159.0",
@@ -49,7 +51,8 @@
     "sharp": "^0.35.5",
     "tailwind-merge": "^2.6.1",
     "ws": "^8.22.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@opennextjs/cloudflare": "1.21.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
@@ -69,7 +72,8 @@
     "tailwindcss": "^3.4.19",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "wrangler": "^4.68.0"
   },
   "overrides": {
     "playwright-core": "1.64.1"
