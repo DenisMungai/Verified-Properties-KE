@@ -1,8 +1,13 @@
 import "server-only";
 import { headers } from "next/headers";
+import { clientIpFrom } from "@/lib/client-ip";
 
-/** Best-effort client IP behind Vercel or a proxy. Used only as a (hashed) rate-limit key. */
+/**
+ * Client IP behind Cloudflare or Vercel, used only as a (hashed) rate-limit key. The header to
+ * trust depends on the runtime, never on which headers are present (see `@/lib/client-ip`), so a
+ * visitor cannot spread their attempts over made-up addresses to escape a limit. Everyone without a
+ * trustworthy address shares the "unknown" bucket.
+ */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
+  return clientIpFrom(await headers()) ?? "unknown";
 }
