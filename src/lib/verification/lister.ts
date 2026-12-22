@@ -14,7 +14,7 @@ import {
 import { isOwnVerificationUploadKey, newVerificationUploadKey, verificationDocumentKey } from "@/lib/storage/keys";
 import { PRESIGN_SECONDS } from "@/lib/storage/limits";
 import { TooLargeError, type ObjectStore } from "@/lib/storage/object-store";
-import { cleanDocument, DocumentRejectedError } from "./documents";
+import { cleanDocument, DocumentRejectedError } from "@/lib/verification/documents";
 import {
   canTransition,
   DOCUMENT_REJECT_MESSAGES,

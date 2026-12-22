@@ -7,11 +7,12 @@
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const E2E_PORT = 3100;
 export const E2E_ORIGIN = `http://localhost:${E2E_PORT}`;
 export const E2E_DIST_DIR = ".next-e2e";
-export const ROOT = path.resolve(__dirname, "..", "..");
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 /**
  * Outside the project on purpose: the dev server watches the project folder, and a log written
  * there on every request made it recompile and reload the page in a loop.

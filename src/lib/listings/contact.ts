@@ -3,10 +3,13 @@
  * replacing the plan §16 default). Decided on the server; the page only ever receives what this
  * allows.
  *
- * | Lister       | Signed-out visitor | Signed-in visitor (verified email) |
- * |--------------|--------------------|------------------------------------|
- * | Verified     | all contacts       | all contacts                       |
- * | Not verified | none               | all contacts                       |
+ * | Lister       | Signed-out visitor | Signed-in visitor |
+ * |--------------|--------------------|-------------------|
+ * | Verified     | all contacts       | all contacts      |
+ * | Not verified | none               | all contacts      |
+ *
+ * A session is all a visitor needs: the email verification wall was removed on 2026-11-15
+ * (`prompts/remove-signup-friction.md`), so this rule does not look at `emailVerified`.
  *
  * The listing's agency contacts follow the same rule: the badge belongs to the listing owner.
  */
@@ -14,7 +17,7 @@
 export type ContactVisibility =
   /** Verified lister: contacts are open to every visitor. */
   | "public"
-  /** Unverified lister, viewed by a signed-in user with a verified email. */
+  /** Unverified lister, viewed by a signed-in user. */
   | "signed_in"
   | "hidden";
 
@@ -23,7 +26,7 @@ export function contactVisibility({
   viewerSignedIn,
 }: {
   listerVerified: boolean;
-  /** Signed in with a verified email address. */
+  /** Has a session. A verified email address is not required. */
   viewerSignedIn: boolean;
 }): ContactVisibility {
   if (listerVerified) return "public";

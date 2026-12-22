@@ -6,6 +6,162 @@ Live site: `https://verifiedpropertieske.vercel.app` (Vercel project `verified-p
 `45-creatives`, region `fra1`). Database: Neon project `falling-sky-58396938`, branch `production`
 (`br-mute-star-b92vpkso`). A push to `main` deploys.
 
+## Cloudflare Workers migration
+
+The Cloudflare build is configured locally, but production remains on Vercel. The active Cloudflare
+Worker named verified-properties-ke has no custom hostname, and the verifiedproperties.co.ke zone
+currently has no DNS records. Do not point the domain at the Worker until the following readiness
+work is complete and the final cutover is approved.
+
+### Next.js security upgrade, 2026-12-22
+
+`next` and `eslint-config-next` moved **16.4.3 → 16.5.3** (minor, not a major), clearing seven
+advisories that `next build` refused to build past. The ones that bear on this app:
+
+- `GHSA-vvgp-ww4w-46vf` — cache poisoning of shared fallback shells in **Cache Components** via
+  request-supplied placeholder route params. `cacheComponents` is on.
+- `GHSA-rhh4-g77r-r9qj` — cross-user cache disclosure and poisoning in **`use cache`** with binary
+  arguments. `src/lib/cache/public-listings.ts` uses `"use cache: remote"`.
+- `GHSA-vc7v-qv4w-wrv8` — cache leak across root param values in nested `use cache`.
+- `GHSA-7qx7-33qx-rqx2` — SVG rejection bypass in image optimization.
+- `GHSA-pc58-hwjq-p385` — cross-client response injection in self-hosted apps forwarding responses.
+- `GHSA-f3mh-rxg3-f5g2` (Edge runtime cookies) and `GHSA-mfr8-8qww-v76h` (`unstable_cache`) do not
+  apply: no route sets `runtime`, and nothing calls `unstable_cache`.
+
+`npx next upgrade --agent=security` could not run here — it downloads its own copy of Next and a
+Windows Application Control policy blocks that copy's `@next/swc-win32-x64-msvc`, while the WASM
+fallback spawns bare `npm`, which Git Bash cannot resolve. The upgrade was done with
+`npm install next@16.5.3 eslint-config-next@16.5.3` instead, then pinned exactly to match the
+project's convention. Checks after it: typecheck, lint, 621 tests, `next build`, `vinext check`
+(96%, 0 issues) and `build:vinext` all pass.
+
+Two caveats. **Vercel production still runs 16.4.3** until this branch is deployed, so the
+advisories stay live there in the meantime. And the Cloudflare Worker's caching is vinext's own
+implementation, not Next's, so the Next patch does not by itself prove the Worker is unaffected by
+the equivalent bugs.
+
+Clearing `.next/types` is needed whenever Next's version changes: the generated `validator.ts` and
+`routes.d.ts` go out of step and `tsc` fails on them, which looks like a source error and is not.
+
+### State as of 2026-12-22
+
+Done on Cloudflare (account `02875fe2456c5aa439612f27d6fddfb5`, zone active on the Free plan):
+
+- R2 enabled by the owner; bucket `verified-properties-ke-response-store-cache-bodies` created for
+  the self-contained Response Store.
+- Worker deployed from `cf deploy` (startup 5 ms). Bindings: `CACHE_METADATA` (Durable Object,
+  created), `CACHE_BODIES` (R2), `ASSETS`, `CF_VERSION_METADATA`.
+- 25 runtime settings written as encrypted Worker secrets.
+- Smoke test on `https://verified-properties-ke.mungaidenis45.workers.dev`: `/`, `/properties` and
+  `/pricing` all render 200. **`/api/health` returns 503** — see the blocker below.
+
+**Blocker — Neon compute quota.** Every connection string obtainable for project
+`falling-sky-58396938` (pooled and direct, production branch `br-mute-star-b92vpkso` and dev
+`br-ancient-pine-b91b3kvl`) returns `HTTP 402 "Your account or project has exceeded the quota"`.
+The Neon org `org-red-poetry-09446460` runs five projects on one Free plan and resets
+**2027-01-01**. Vercel production still answers `{"status":"ok"}`, so its `DATABASE_URL` is a value
+that cannot be reproduced from the Neon API or from any env file in this checkout. The cutover
+cannot complete until that value is supplied or the quota is lifted.
+
+**Do not trust `.env.production.local` for production.** Its `DATABASE_URL` points at
+`ep-weathered-cloud-b9h4jvv4`, which is the **dev** branch, and its Resend, Upstash, R2, Paystack
+and Africa's Talking entries are blank. The authoritative production values are the Vercel
+project's, and the ones that matter are stored there as *sensitive*, so they are write-only and
+cannot be read back by API, CLI or dashboard.
+
+### Hybrid split (owner decision 2026-12-22)
+
+Workers Free allows 10 ms CPU per request; the WASM photo and document codecs need far more, so
+upload handling stays on Vercel. Cloudflare serves everything else. Because Cloudflare route
+patterns allow no infix wildcard, the split is by prefix: `/account/*` (every upload path:
+listing photos, avatars, verification documents) is excluded from the Worker route and falls
+through to Vercel; the Worker takes the rest. Consequence to accept: a `revalidateTag` from a
+Vercel-served action cannot clear the Worker's Response Store, so a public page can show stale
+data until the 5-minute `expire` in `PUBLIC_LIFE` (`src/lib/cache/public-listings.ts`).
+
+### Runtime configuration
+
+Use Cloudflare Worker variables for non-secret settings and Worker secrets for credentials. Never
+put credential values in cloudflare.config.ts, source control, or command-line arguments.
+
+Production variables/secrets used by the app:
+
+- Build-time public settings: NEXT_PUBLIC_APP_URL (must be https://verifiedproperties.co.ke),
+  NEXT_PUBLIC_MAP_TOKEN, and NEXT_PUBLIC_SENTRY_DSN.
+- Database/auth: DATABASE_URL (Neon production pooled URL), BETTER_AUTH_SECRET.
+- Object storage: STORAGE_S3_ENDPOINT, STORAGE_S3_REGION, STORAGE_ACCESS_KEY_ID,
+  STORAGE_SECRET_ACCESS_KEY, STORAGE_PUBLIC_BUCKET, STORAGE_PRIVATE_BUCKET, and
+  STORAGE_PUBLIC_BASE_URL.
+- Email and rate limiting: RESEND_API_KEY, EMAIL_FROM, UPSTASH_REDIS_REST_URL, and
+  UPSTASH_REDIS_REST_TOKEN.
+- Jobs: QSTASH_URL, QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY, and QSTASH_NEXT_SIGNING_KEY.
+- Payments: MPESA_ENV, MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE,
+  MPESA_PASSKEY, MPESA_CALLBACK_TOKEN, MPESA_CALLBACK_BASE_URL, and MPESA_CALLBACK_ALLOWED_IPS.
+  Optional card/SMS settings are PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_ALLOWED_IPS, AT_USERNAME,
+  AT_API_KEY, and AT_SENDER_ID.
+- Operations/build only: OPS_HEALTH_TOKEN and optional SENTRY_AUTH_TOKEN.
+
+DATABASE_URL_UNPOOLED, TEST_DATABASE_URL, PROD_DATABASE_URL_UNPOOLED, E2E_DATABASE_URL,
+NEON_API_KEY, and E2E_NEON_* are not Worker runtime settings. Keep migration, test, reset, and
+operator credentials outside production Worker secrets. The complete development template is in
+.env.example.
+
+### Client IP behind Cloudflare
+
+`src/lib/client-ip.ts` is the single place that decides which header carries the client address,
+and both `requestIp` (`src/lib/mpesa/callback-guard.ts`) and `clientIp` (`src/lib/request.ts`) go
+through it. Each host strips only its own header:
+
+- On Workers, trust **only** `cf-connecting-ip`. Cloudflare *appends* the real address to whatever
+  `x-forwarded-for` the caller sent and passes `x-real-ip` through untouched, so on Workers both are
+  caller-controlled. When `cf-connecting-ip` is missing the helper returns null and the callback
+  fails closed, rather than reading a header the caller may have written.
+- Off Workers, trust `x-real-ip` then the first `x-forwarded-for` entry, and **never**
+  `cf-connecting-ip`. This matters because the Vercel deployment stays publicly reachable at its
+  `*.vercel.app` host as the rollback path and Vercel does not strip `cf-connecting-ip`: a callback
+  sent straight there carrying `cf-connecting-ip: 196.201.214.200` would otherwise satisfy the
+  Safaricom allowlist.
+
+The runtime is read from `navigator.userAgent`, which the Workers runtime sets and no request can
+change. That is deliberately preferred to an environment variable, because a variable left unset on
+the Worker would silently fall back to the forgeable headers.
+
+### Required provider updates before cutover
+
+1. Verify the Cloudflare Worker production settings and add all required variables/secrets from the
+   list above. The currently inspected Worker did not show secret bindings; do not assume it has
+   Vercel's environment.
+2. Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to the canonical HTTPS domain. Rebuild
+   after changing any NEXT_PUBLIC_* setting.
+3. Add the apex and www origins to public and private object-storage CORS rules as appropriate.
+   Keep verification documents private.
+4. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
+   and IP handling through Cloudflare. Keep STK callback confirmation and the STK Query API checks.
+5. Update QStash schedules to call the Cloudflare domain using
+   npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke.
+6. Confirm email sender configuration and links, Better Auth cookies/origins, and payment webhooks
+   on a non-production preview before production traffic is switched.
+
+### Build, verify, cut over, and roll back
+
+1. Run npx vinext check, npm run typecheck, npm run lint, npm test, npm run build, and
+   npm run build:vinext.
+2. Configure non-production values and run npm run dev:vinext; verify public pages, auth/session
+   behavior, uploads, cache invalidation, /api/health, and safe callback/job simulations.
+3. Set production Worker values/secrets, build with the production public URL, and perform the
+   Cloudflare dry run. Review the resource plan because the self-contained Response Store provisions
+   cache resources.
+4. After the Worker is deployed and passes smoke checks, approve and attach
+   verifiedproperties.co.ke and www.verifiedproperties.co.ke as Worker custom domains. Verify
+   TLS, apex/WWW behavior, callbacks, email links, images, login, listing and billing flows. Do not
+   disable Vercel during this verification.
+5. Roll back by restoring the domain to the still-ready Vercel deployment and reverting provider
+   callbacks/schedules to the Vercel URL. Leave the Vercel project and its production environment
+   intact until Cloudflare has been stable.
+
+Do not run a real payment during preview testing. Do not migrate, seed, reset, or otherwise mutate
+the production database during hosting setup.
+
 ---
 
 ## 1. Monitors and alerts

@@ -27,6 +27,28 @@ npm run dev                  # http://localhost:3000, component guide at /styleg
 Tests and the build run without any env file. Running the app needs `DATABASE_URL` and
 `BETTER_AUTH_SECRET` (generate with `openssl rand -base64 48`).
 
+### Cloudflare Workers migration
+
+The Cloudflare Workers build uses vinext and is being prepared alongside the current Vercel
+production deployment. Cloudflare production is not live until its secrets are configured, the
+Worker is deployed and smoke-tested, and the custom domain is approved and activated.
+
+Run the local Worker build with the following npm scripts: dev:vinext, build:vinext, and
+start:vinext.
+
+The Worker is configured in cloudflare.config.ts and uses a self-contained Workers Response Store
+for public cached data and responses. Listing and avatar URLs already select stored WebP variants,
+so no request-time image optimizer is configured. Cloudflare builds use Worker-safe WASM codecs for
+photo variants and private verification-document image sanitization. They cap decoded inputs at
+8 megapixels to fit the Worker memory budget; the existing Node.js/Vercel path continues using
+sharp.
+
+Set NEXT_PUBLIC_APP_URL to https://verifiedproperties.co.ke at build time for production. Runtime
+credentials belong in Cloudflare Worker secrets, not cloudflare.config.ts or this repository. Use
+docs/OPERATIONS.md under “Cloudflare Workers migration” for the variable list, provider updates,
+deployment sequence, health checks, and rollback steps. Keep Vercel available until Cloudflare
+production passes those checks.
+
 ### Email and rate limits in development
 
 Without `RESEND_API_KEY` / `EMAIL_FROM`, verification and reset emails are printed to the

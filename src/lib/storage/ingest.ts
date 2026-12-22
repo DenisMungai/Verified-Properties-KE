@@ -1,5 +1,5 @@
 import "server-only";
-import { ImageRejectedError, processAvatar, processImage, REJECT_MESSAGES } from "./image-processing";
+import { ImageRejectedError, processAvatar, processImage, REJECT_MESSAGES } from "@/lib/storage/image-processing";
 import {
   avatarVariantKeys,
   isOwnAvatarUploadKey,

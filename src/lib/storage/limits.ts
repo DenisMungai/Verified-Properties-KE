@@ -10,6 +10,13 @@ export const MAX_PHOTOS_PER_LISTING = 20;
 export const MIN_PHOTO_WIDTH = 800;
 export const MIN_PHOTO_HEIGHT = 600;
 export const MAX_INPUT_PIXELS = 40_000_000;
+/**
+ * Worker WASM decoders need a lower bound than MAX_INPUT_PIXELS to stay inside the isolate's
+ * 128 MB memory budget. One value for both photos and image documents; the megapixel figure in
+ * their reject messages is derived from it, never written out again.
+ */
+export const MAX_WORKER_INPUT_PIXELS = 8_000_000;
+export const MAX_WORKER_MEGAPIXELS = MAX_WORKER_INPUT_PIXELS / 1_000_000;
 export const PRESIGN_SECONDS = 5 * 60;
 export const PHOTO_ALT_MIN = 5;
 export const PHOTO_ALT_MAX = 200;
