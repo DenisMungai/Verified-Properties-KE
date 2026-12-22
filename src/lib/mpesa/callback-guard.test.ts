@@ -49,4 +49,13 @@ describe("requestIp", () => {
     expect(requestIp(new Headers({ "x-forwarded-for": "5.6.7.8, 9.9.9.9" }))).toBe("5.6.7.8");
     expect(requestIp(new Headers())).toBeNull();
   });
+
+  it("ignores a forged cf-connecting-ip off Cloudflare", () => {
+    // The Vercel deployment stays reachable at its *.vercel.app host as the rollback path, and
+    // Vercel does not strip cf-connecting-ip. A callback sent straight there must not pass the
+    // allowlist by claiming a Safaricom address in a header only Cloudflare is allowed to set.
+    const forged = new Headers({ "cf-connecting-ip": "196.201.214.200", "x-real-ip": "203.0.113.9" });
+    expect(requestIp(forged)).toBe("203.0.113.9");
+    expect(ipAllowed(requestIp(forged), parseCidrs("196.201.214.0/24"))).toBe(false);
+  });
 });

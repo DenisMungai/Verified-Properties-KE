@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { clientIpFrom } from "@/lib/client-ip";
 
 /**
  * Callback protection (prompt S5 decisions 3 and 4). Daraja callbacks are unsigned, so a route
@@ -69,9 +70,11 @@ export function ipAllowed(ip: string | null, cidrs: readonly Cidr[]): boolean {
   return cidrs.some(({ base, mask }) => ((value & mask) >>> 0) === base);
 }
 
-/** Vercel sets both headers and overwrites client-sent values; x-real-ip is the single client IP. */
+/**
+ * The client IP this callback really came from, for the Safaricom allowlist. The header to trust
+ * depends on the runtime, never on which headers are present: see `@/lib/client-ip`. Null means no
+ * trustworthy address, and `ipAllowed(null, …)` is false, so the callback fails closed.
+ */
 export function requestIp(headers: Headers): string | null {
-  const real = headers.get("x-real-ip")?.trim();
-  if (real) return real;
-  return headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
+  return clientIpFrom(headers);
 }
