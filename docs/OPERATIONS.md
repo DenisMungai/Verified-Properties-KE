@@ -20,7 +20,9 @@ same `next.config.ts` will disagree about caching and routing.
 Owner decision 2026-12-23: run production entirely on free tiers that permit commercial use, at
 $0/month. Workers Paid ($5/mo) was offered and declined. The Cloudflare build is configured locally
 and the Worker is deployed, but production still answers from Vercel: the Worker has no custom
-hostname and the `verifiedproperties.co.ke` zone has no DNS records. Do not point the domain at the
+hostname and the `verifiedproperties.co.ke` zone has no DNS records. Re-verified 2026-12-23 — the
+zone (`6bbdbaee128c81b89448c7430e929ac9`) holds **0 records of any type**, the account has **no
+Worker custom domains**, and the zone's SSL mode is still `full`. Do not point the domain at the
 Worker until the readiness work below is complete and the cutover is approved step by step.
 
 ### Next.js security upgrade, 2026-12-22
@@ -45,10 +47,11 @@ fallback spawns bare `npm`, which Git Bash cannot resolve. The upgrade was done 
 project's convention. Checks after it: typecheck, lint, 621 tests, `next build`, `vinext check`
 (96%, 0 issues) and `build:vinext` all pass.
 
-Two caveats. **Vercel production still runs 16.4.3** until this branch is deployed, so the
-advisories stay live there in the meantime. And the Cloudflare Worker's caching is vinext's own
-implementation, not Next's, so the Next patch does not by itself prove the Worker is unaffected by
-the equivalent bugs.
+One caveat left. Vercel production has run 16.5.3 since `e0e32dbb` deployed on 2026-12-23
+(`dpl_5157GmhQCR7XKVqpVfdpvDL41EYf`, state READY), so those advisories are cleared there. But the
+Cloudflare Worker's caching is vinext's own implementation, not Next's, so the Next patch does not
+by itself prove the Worker is unaffected by the equivalent bugs — and the deployed Worker is older
+than this upgrade (see **The deployed Worker is stale** below).
 
 Clearing `.next/types` is needed whenever Next's version changes: the generated `validator.ts` and
 `routes.d.ts` go out of step and `tsc` fails on them, which looks like a source error and is not.
@@ -63,14 +66,31 @@ Done on Cloudflare (account `02875fe2456c5aa439612f27d6fddfb5`, zone active on t
   created), `CACHE_BODIES` (R2), `ASSETS`, `CF_VERSION_METADATA`.
 - 25 runtime settings written as encrypted Worker secrets.
 - Smoke test on `https://verified-properties-ke.mungaidenis45.workers.dev`: `/`, `/properties` and
-  `/pricing` all render 200. **`/api/health` returns 503** — see the blocker below.
+  `/pricing` all render 200. **`/api/health` returns 503 `{"status":"down"}`** — not the Neon
+  blocker, as an earlier note here said, but a stale bundle: see the next paragraph.
+
+**The deployed Worker is stale (verified 2026-12-23).** The live Worker is version `cd380a95`,
+deployed 2026-12-22 08:35 UTC from `cf_cli`. That is an OpenNext-era build: it predates every
+2026-12-23 commit — browser image encoding (`d1f30310`), the OpenNext removal (`c1b9dd88`) and the
+CORS script (`e0e32dbb`). Its `/api/health` returns `{"status":"down"}`, a body that exists only in
+the pre-2026-12-18 route which pinged the database; the current route
+(`src/app/api/health/route.ts`, commit `ee8414ed`) returns `{"status":"ok"}` unconditionally and
+opens no connection. So that 503 dates the bundle and says nothing about Neon. Rebuild with
+`npm run build:vinext` and redeploy before any cutover step.
 
 **Blocker — Neon compute quota.** Every connection string obtainable for project
 `falling-sky-58396938` (pooled and direct, production branch `br-mute-star-b92vpkso` and dev
 `br-ancient-pine-b91b3kvl`) returns `HTTP 402 "Your account or project has exceeded the quota"`.
-Vercel production still answers `{"status":"ok"}`, so its `DATABASE_URL` is a value that cannot be
-reproduced from the Neon API or from any env file in this checkout. The cutover cannot complete
-until that value is supplied or the allowance resets.
+Re-verified 2026-12-23 with a read-only `select` on `br-mute-star-b92vpkso`: still 402. Neon
+reports `compute_last_active_at` **2026-12-21**, so the compute has served no query for two days,
+and the consumption period ends **2027-01-01**.
+
+An earlier note here read Vercel's `{"status":"ok"}` as proof that its `DATABASE_URL` still worked
+and so could not be reproduced from the Neon API. That inference is void: `/api/health` has not
+touched the database since `ee8414ed`, and public pages are served from `use cache: remote`, so a
+200 there says nothing about the database. **Production's live data is down now, on Vercel too** —
+sign-in, publishing, payments and every uncached query fail, while cached pages still render 200.
+The cutover cannot complete until the allowance resets or the plan is upgraded.
 
 **The allowance is per project, not per organisation.** An earlier note here implied an org-wide
 quota because the org `org-red-poetry-09446460` runs five projects on one Free plan; that is wrong.
@@ -164,15 +184,26 @@ page. If that branch is ever reintroduced, this is the bug it brings back.
 | Cloudflare Workers | 10 ms CPU per request, 100,000 requests/day | No request decodes an image; the whole site is one origin |
 | Cloudflare zone, R2, Durable Object | Free plan, Response Store bucket | In use for the self-contained Response Store |
 | Neon Postgres | **100 CU-hours per project per month** (400 active hours at 0.25 CU) | 110.2 used this period, over the allowance; the wake gate and the widened crons are what bring it back under |
-| Upstash QStash | 500 messages/day | **197/day**: 96 `notifications` (every 15 min), 48 `payment-checks` (every 30), 24 each for the two hourly jobs, 1 each for the five daily ones |
+| Upstash QStash | 500 messages/day | **197/day** since the schedules were re-pushed on 2026-12-23: 96 `notifications` (`*/15`), 48 `payment-checks` (`*/30`), 24 each for the two hourly jobs, 1 each for the five daily ones. It had been 437/day, because the widened intervals had never left `src/lib/jobs/schedules.ts` |
 | Upstash Redis | Free database | Rate limits and the job wake gate |
 | Vercel Hobby | personal or non-commercial use only | Rollback target only, no domain attached |
 
 **Why the compute ran out.** A compute pinged every 5 minutes never reaches its idle suspend, so it
 bills close to 744 hours a month (186 CU-hours at 0.25 CU) against the 400 hours the allowance buys.
-`notifications` alone was 288 messages a day. Two things fix it together: the Redis wake gate
+`notifications` alone is 288 messages a day. Two things fix it together: the Redis wake gate
 (`src/lib/jobs/wake.ts`), which lets a tick return without opening a connection when nothing is
 queued, and the widened crons above. `suspend_timeout_seconds` is deliberately left alone.
+
+**The crons are fixed; the wake gate is not (2026-12-23).** `npm run jobs:schedule` had never been
+re-run, so QStash still held `notifications` at `*/5` and `payment-checks` at `*/15` — the pre-fix
+intervals, which is what exhausted the allowance. They were **re-pushed on 2026-12-23**: QStash now
+holds `*/15` and `*/30`, 197 messages a day, with the destinations deliberately left on the Vercel
+URL until the cutover binds the apex (step 6 below).
+
+The other half is still missing. `UPSTASH_REDIS_REST_URL`/`_TOKEN` are absent from the Worker's
+secrets, so on Cloudflare the wake gate would fall back to "always run" and spend the saving the
+widened crons just bought. Set them before the Worker serves traffic. The *Expected active hours*
+figures below now describe the live schedule.
 
 **Expected active hours.** Count the scheduled runs that actually open a connection: `grace-expiry`
 and `plan-changes` 24 each, the two gated jobs about 24 each from the `WAKE_FLOOR_MIN` floor alone,
@@ -252,7 +283,8 @@ Every step here changes a provider and needs the owner's explicit approval for t
 below is done as part of ordinary implementation work.
 
 1. Verify the Cloudflare Worker production settings and add all required variables/secrets from the
-   list above. 25 are set; **absent as of 2026-12-23**: `UPSTASH_REDIS_REST_URL`,
+   list above. 25 are set; **absent, re-checked against the live script on 2026-12-23**:
+   `UPSTASH_REDIS_REST_URL`,
    `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`, `EMAIL_FROM`. The Upstash pair is not optional in
    production — `getRateLimiter` throws `RateLimitUnavailableError` without it, so sign-in and every
    rate-limited action fail closed, and the job wake gate silently falls back to "always run", which
@@ -289,11 +321,18 @@ below is done as part of ordinary implementation work.
 5. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
    and IP handling through Cloudflare. Keep STK callback confirmation and the STK Query API checks.
 6. Re-point all nine QStash schedules with
-   `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke`. Six of the nine reported
-   `FAIL` on their last run while pointed at Vercel; re-check with `npm run jobs:schedule -- --list`
-   after the move.
+   `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke`. **The intervals are
+   already done** — re-pushed on 2026-12-23 against the Vercel base URL, because pointing a
+   schedule at an apex with no DNS records would only have failed, with retries, for every day
+   until step 8. This run therefore changes the destinations alone. On 2026-12-23 four of the nine
+   still reported `FAIL` on their last run, which is expected while Neon is over quota; they must
+   read `SUCCESS` before the cutover is signed off. Re-check with
+   `npm run jobs:schedule -- --list` after the move.
 7. Verify the sending domain in Resend before relying on `EMAIL_FROM`, and confirm Better Auth
-   cookies and trusted origins use the apex.
+   cookies and trusted origins use the apex. **As of 2026-12-23 the account holds no domain for this
+   project**: its one verified domain is `send.prettyflyliving.com`, which belongs to another
+   project. A sending domain under `verifiedproperties.co.ke` has to be added and verified, and that
+   means more records in the same zone — add them with the cutover records rather than after.
 
 ### Build, verify, cut over, and roll back
 
