@@ -259,16 +259,31 @@ below is done as part of ordinary implementation work.
    is what exhausted the Neon allowance.
 2. Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to `https://verifiedproperties.co.ke`.
    Rebuild after changing any NEXT_PUBLIC_* setting; they are baked in at build time.
-3. Add the apex origin to the CORS rules of **both** object-storage buckets. The public bucket now
-   receives browser PUTs as well (finished photo and avatar variants go straight to their final
-   keys), and the private bucket receives verification documents. Allowed methods `PUT`, `GET`,
-   `HEAD`; allowed headers `content-type` **and `cache-control`**. Keep verification documents
-   private.
+3. Add the apex origin to the CORS rules of **both** object-storage buckets, with
+   `npm run storage:cors`. The public bucket receives browser PUTs of the finished photo and avatar
+   variants, the private bucket receives verification documents; allowed methods `PUT`, `GET`,
+   `HEAD`, allowed headers `content-type` on both and **`cache-control` on the public one**. Keep
+   verification documents private.
+
+   ```
+   npm run storage:cors -- --list                                          # what is set now
+   npm run storage:cors -- --fix                                           # add missing headers
+   npm run storage:cors -- --fix --origin https://verifiedproperties.co.ke  # and the apex
+   ```
+
+   It reads `STORAGE_*` from the environment and never prints a credential, so to act on production
+   export that branch's values for the one command rather than writing them to a file here. It
+   prints the endpoint, which names the branch — check it before `--fix`. Changes are additive:
+   existing origins, methods and max-age are kept.
 
    The `cache-control` header is not optional: a public variant's PUT is signed with
    `IMMUTABLE_CACHE`, and the browser must send it or the signature will not match. If uploads
-   start failing with a 403 from the storage host right after cutover, this rule is the first
-   thing to check.
+   start failing with a 403 from the storage host, this rule is the first thing to check.
+
+   **State 2026-12-23**: done on the dev branch (`br-ancient-pine-b91b3kvl`). **Still to do on
+   production** (`br-mute-star-b92vpkso`) — its rule is `AllowedHeaders: ["content-type"]`, so
+   uploads there will fail until it is fixed. Neon's API has no CORS endpoint, so this can only be
+   done with that branch's storage credential; the existing one is `verifiedpropertieske-prod`.
 4. Confirm the public bucket serves `X-Content-Type-Options: nosniff` and that objects keep the
    `image/webp` content type and the year-long `Cache-Control` the presign fixed.
 5. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability

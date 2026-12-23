@@ -123,9 +123,11 @@ Production refuses uploads until storage is configured. Setup, once per branch:
 2. Issue a Neon credential on that branch with `storage:read` and `storage:write`, and set the
    `STORAGE_*` variables (see `.env.example`) as Worker secrets and in `.env.local`. The public
    base URL is `<branch storage endpoint>/listing-photos`.
-3. Add a CORS rule on both buckets so browsers can upload directly (S3 `PutBucketCors`). Both
-   need it: finished photo and avatar variants are PUT to the **public** bucket and verification
-   documents to the **private** one.
+3. Add a CORS rule on both buckets so browsers can upload directly: `npm run storage:cors -- --fix`
+   (`--list` first to see what is set, `--origin <url>` to add a deployed origin). Both need it:
+   finished photo and avatar variants are PUT to the **public** bucket and verification documents
+   to the **private** one. The public bucket must allow the `cache-control` request header too, or
+   its PUTs fail their preflight.
 
    ```json
    [{ "AllowedOrigins": ["http://localhost:3000", "https://<your-domain>"],
