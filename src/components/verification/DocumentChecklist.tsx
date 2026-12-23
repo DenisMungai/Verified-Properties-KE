@@ -10,6 +10,7 @@ import {
 } from "@/app/account/verification/actions";
 import { FormAlert } from "@/components/forms/FormAlert";
 import { Button } from "@/components/ui";
+import { EncodeError, encodeDocumentImage } from "@/lib/storage/encode-image";
 import { putFile } from "@/lib/storage/put-file";
 import {
   DOCUMENT_LABELS,
@@ -40,6 +41,10 @@ function formatSize(bytes: number): string {
  * Upload list for a verification request (prompt S12 decision 10; design 05 document rows). One
  * row per required document type; files go straight to private storage by presigned PUT, then the
  * server checks and records them. Listers can remove their files but never download them.
+ *
+ * Image documents are re-encoded to JPEG here in the browser (prompt `free-tier-hosting` decision
+ * 8), which drops EXIF and GPS data; a PDF is uploaded exactly as chosen and the server keeps its
+ * signature check.
  */
 export function DocumentChecklist({ required, documents }: { required: DocumentType[]; documents: ChecklistDocument[] }) {
   const [busyType, setBusyType] = useState<DocumentType | null>(null);
@@ -75,9 +80,21 @@ export function DocumentChecklist({ required, documents }: { required: DocumentT
 
   async function upload(type: DocumentType, file: File) {
     try {
-      const request = await requestDocumentUploadAction({ documentType: type, contentType: file.type, size: file.size });
+      let body: Blob = file;
+      if (file.type !== "application/pdf") {
+        try {
+          body = await encodeDocumentImage(file);
+        } catch (error) {
+          return setError(error instanceof EncodeError ? error.userMessage : DOCUMENT_REJECT_MESSAGES.unreadable);
+        }
+        if (body.size === 0) return setError(DOCUMENT_REJECT_MESSAGES.empty);
+        if (body.size > MAX_DOCUMENT_BYTES) return setError(DOCUMENT_REJECT_MESSAGES.size);
+      }
+      const request = await requestDocumentUploadAction({ documentType: type, contentType: body.type, size: body.size });
       if (!request.ok) return setError(request.error);
-      const sent = await putFile(request.uploadUrl, file, setProgress);
+      const sent = await putFile(request.uploadUrl, body, (loaded, total) =>
+        setProgress(total > 0 ? Math.round((loaded / total) * 100) : 0),
+      );
       if (!sent) return setError("The upload didn't finish. Check your connection and try again.");
       const done = await finalizeDocumentAction({ uploadKey: request.uploadKey, documentType: type, fileName: file.name });
       if (!done.ok) return setError(done.error);

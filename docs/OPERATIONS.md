@@ -2,16 +2,18 @@
 
 What is watched, what each alert means, and what to do. Written in S21 (`prompts/s21-monitoring-ops.md`).
 
-Live site: `https://verifiedpropertieske.vercel.app` (Vercel project `verified-properties-ke`, team
-`45-creatives`, region `fra1`). Database: Neon project `falling-sky-58396938`, branch `production`
-(`br-mute-star-b92vpkso`). A push to `main` deploys.
+Live site today: `https://verifiedpropertieske.vercel.app` (Vercel project `verified-properties-ke`,
+team `45-creatives`, region `fra1`). Target: `https://verifiedproperties.co.ke`, served by the
+Cloudflare Worker `verified-properties-ke`. Database: Neon project `falling-sky-58396938`, branch
+`production` (`br-mute-star-b92vpkso`). A push to `main` deploys to Vercel.
 
-## Cloudflare Workers migration
+## Hosting: one Cloudflare origin
 
-The Cloudflare build is configured locally, but production remains on Vercel. The active Cloudflare
-Worker named verified-properties-ke has no custom hostname, and the verifiedproperties.co.ke zone
-currently has no DNS records. Do not point the domain at the Worker until the following readiness
-work is complete and the final cutover is approved.
+Owner decision 2026-12-23: run production entirely on free tiers that permit commercial use, at
+$0/month. Workers Paid ($5/mo) was offered and declined. The Cloudflare build is configured locally
+and the Worker is deployed, but production still answers from Vercel: the Worker has no custom
+hostname and the `verifiedproperties.co.ke` zone has no DNS records. Do not point the domain at the
+Worker until the readiness work below is complete and the cutover is approved step by step.
 
 ### Next.js security upgrade, 2026-12-22
 
@@ -58,10 +60,17 @@ Done on Cloudflare (account `02875fe2456c5aa439612f27d6fddfb5`, zone active on t
 **Blocker — Neon compute quota.** Every connection string obtainable for project
 `falling-sky-58396938` (pooled and direct, production branch `br-mute-star-b92vpkso` and dev
 `br-ancient-pine-b91b3kvl`) returns `HTTP 402 "Your account or project has exceeded the quota"`.
-The Neon org `org-red-poetry-09446460` runs five projects on one Free plan and resets
-**2027-01-01**. Vercel production still answers `{"status":"ok"}`, so its `DATABASE_URL` is a value
-that cannot be reproduced from the Neon API or from any env file in this checkout. The cutover
-cannot complete until that value is supplied or the quota is lifted.
+Vercel production still answers `{"status":"ok"}`, so its `DATABASE_URL` is a value that cannot be
+reproduced from the Neon API or from any env file in this checkout. The cutover cannot complete
+until that value is supplied or the allowance resets.
+
+**The allowance is per project, not per organisation.** An earlier note here implied an org-wide
+quota because the org `org-red-poetry-09446460` runs five projects on one Free plan; that is wrong.
+Neon's Free plan gives **100 CU-hours per project per month**, and a project whose compute runs out
+is suspended for the rest of its billing period while the others carry on. Pausing or deleting
+another project (Kijani House has its own overage) frees nothing here. Measured 2026-12-23 on
+`falling-sky-58396938`: 396,619 compute-seconds = **110.2 CU-hours** against the 100 allowance, from
+1,585,567 seconds (440 hours) of active time at 0.25 CU. The allowance resets **2027-01-01**.
 
 **Do not trust `.env.production.local` for production.** Its `DATABASE_URL` points at
 `ep-weathered-cloud-b9h4jvv4`, which is the **dev** branch, and its Resend, Upstash, R2, Paystack
@@ -69,15 +78,118 @@ and Africa's Talking entries are blank. The authoritative production values are 
 project's, and the ones that matter are stored there as *sensitive*, so they are write-only and
 cannot be read back by API, CLI or dashboard.
 
-### Hybrid split (owner decision 2026-12-22)
+### One origin: the browser encodes images (supersedes the 2026-12-22 hybrid split)
 
-Workers Free allows 10 ms CPU per request; the WASM photo and document codecs need far more, so
-upload handling stays on Vercel. Cloudflare serves everything else. Because Cloudflare route
-patterns allow no infix wildcard, the split is by prefix: `/account/*` (every upload path:
-listing photos, avatars, verification documents) is excluded from the Worker route and falls
-through to Vercel; the Worker takes the rest. Consequence to accept: a `revalidateTag` from a
-Vercel-served action cannot clear the Worker's Response Store, so a public page can show stale
-data until the 5-minute `expire` in `PUBLIC_LIFE` (`src/lib/cache/public-listings.ts`).
+The 2026-12-22 decision kept upload handling on Vercel behind a `/account/*` prefix split, because
+Workers Free allows 10 ms of CPU per request and the WASM photo and document codecs need far more.
+That split is gone. The browser now produces every stored variant, so no request needs more than a
+few milliseconds of CPU and one Cloudflare origin serves the whole site. With it goes the stale
+window the split forced: a `revalidateTag` from an action now reaches the same Response Store that
+serves the public page, so there is no 5-minute `PUBLIC_LIFE` gap to tolerate.
+
+Where the work moved:
+
+- `src/lib/storage/encode-image.ts` (client-safe) decodes with
+  `createImageBitmap(file, { imageOrientation: "from-image" })`, resizes, and encodes the three
+  photo widths, the two avatar squares, or a JPEG image document, through `OffscreenCanvas` where
+  available. The canvas re-encode drops EXIF, GPS and camera data — the two properties
+  `sharp().rotate()` gave us.
+- The request step signs one PUT per variant **straight to the final public key**
+  (`listings/<listingId>/<imageId>-960.webp` and so on), with the content type fixed server-side.
+- `src/lib/storage/ingest.ts` finalizes: `head` each expected object for size and content type,
+  `getRange` its first 32 bytes, and read the pixel size out of the WebP RIFF header
+  (`webp-header.ts`). Nothing decodes. The minimum-size rules are re-checked from those parsed
+  dimensions, so a client cannot publish a photo under 800×600 or an avatar under 200×200.
+- Image verification documents are re-encoded to JPEG in the browser; the server keeps the
+  signature check and PDFs keep their signature-and-`%%EOF` check and pass through untouched.
+- `image-processing.ts` keeps the sharp path for `npm run db:seed`, the unit tests and a documented
+  fallback. **Nothing a Server Action or route handler reaches may import it**, or sharp lands in
+  the Worker bundle. The jSquash WASM codecs, their `*.worker.ts` modules and the Vite aliases are
+  deleted.
+
+**Old browsers fail loudly.** Some builds ignore `image/webp` in `toBlob` and return a PNG; the
+encoder checks `Blob.type` and stops with an unsupported-browser message rather than uploading
+something finalize would refuse. The owner's phone has no Popover API support, so it is an old build
+and is the required test device for this path.
+
+### Upload trust boundary (changed 2026-12-23)
+
+Before this change the server guaranteed that every stored pixel had been produced by trusted code.
+It no longer does. A signed-in user can store a file that is a valid WebP container with an
+arbitrary payload behind it, and an image verification document is stored as the bytes that arrived.
+This is accepted, deliberately, because:
+
+- images are not executed, and are served from the storage host rather than the app origin, with a
+  fixed `image/webp` content type, `X-Content-Type-Options: nosniff` and `IMMUTABLE_CACHE`;
+- keys are server-generated and scoped per user (`isOwn*` in `src/lib/storage/keys.ts`), and
+  finalize re-checks that a base key is one this server could have issued for that listing or owner;
+- per-variant byte caps (2 MB for a photo variant, 512 KB for an avatar square) and the 8 MB upload
+  cap still apply, and `sweepOrphans` deletes anything no row references after 24 hours;
+- verification documents stay in the private bucket, reached only through short-lived `presignGet`
+  URLs.
+
+Do not widen `IMAGE_MIME_TYPES` or `DOCUMENT_MIME_TYPES`, and never accept SVG.
+
+An object can now exist in the public bucket before finalize validates it. That is bounded: the key
+carries a server-generated UUID, no row references it until finalize succeeds, and the orphan sweep
+removes unreferenced public variants — including the one or two a half-finished multi-variant upload
+leaves behind.
+
+**A base key is not a secret.** Every published listing page carries its photos' base keys in their
+image URLs, and an agency logo's owner segment (`agency-<agencyId>`) is shared by all of that
+agency's admins. So finalize must never be the thing that deletes an object a row depends on:
+
+- it refuses any base key a row already points at (`referencedBaseKeys`, `referencedAvatarKeys`,
+  `referencedLogoKeys`), so a key can be finalized exactly once;
+- a refused permission check deletes nothing and leaves the objects to the orphan sweep;
+- the avatar path never deletes the key the row was just pointed at.
+
+Together these mean every delete on a failure path is provably on a key no row references. An
+earlier draft of this change deleted inside the refusal branch after only checking the key's shape,
+which let any signed-in user wipe a published listing's photos by reading the key off its public
+page. If that branch is ever reintroduced, this is the bug it brings back.
+
+### Free-tier ceilings (figures of 2026-12-23)
+
+| Service | Free allowance | Where we are |
+| --- | --- | --- |
+| Cloudflare Workers | 10 ms CPU per request, 100,000 requests/day | No request decodes an image; the whole site is one origin |
+| Cloudflare zone, R2, Durable Object | Free plan, Response Store bucket | In use for the self-contained Response Store |
+| Neon Postgres | **100 CU-hours per project per month** (400 active hours at 0.25 CU) | 110.2 used this period, over the allowance; the wake gate and the widened crons are what bring it back under |
+| Upstash QStash | 500 messages/day | **197/day**: 96 `notifications` (every 15 min), 48 `payment-checks` (every 30), 24 each for the two hourly jobs, 1 each for the five daily ones |
+| Upstash Redis | Free database | Rate limits and the job wake gate |
+| Vercel Hobby | personal or non-commercial use only | Rollback target only, no domain attached |
+
+**Why the compute ran out.** A compute pinged every 5 minutes never reaches its idle suspend, so it
+bills close to 744 hours a month (186 CU-hours at 0.25 CU) against the 400 hours the allowance buys.
+`notifications` alone was 288 messages a day. Two things fix it together: the Redis wake gate
+(`src/lib/jobs/wake.ts`), which lets a tick return without opening a connection when nothing is
+queued, and the widened crons above. `suspend_timeout_seconds` is deliberately left alone.
+
+**Expected active hours.** Count the scheduled runs that actually open a connection: `grace-expiry`
+and `plan-changes` 24 each, the two gated jobs about 24 each from the `WAKE_FLOOR_MIN` floor alone,
+and 5 daily jobs — roughly 100 wakes a day. Neon keeps the compute up for its 5-minute idle timeout
+after the last query, and these cluster: a gated floor run lands on the :00/:15/:30/:45 grid and the
+two hourly jobs at :05 and :10, so a typical hour is one window of about 15 minutes rather than
+three separate ones. That is **roughly 6 hours a day, about 180 active hours a month against the
+400 the allowance buys**, before any user traffic. User traffic wakes the compute too, so watch
+`get_project_consumption` for the first full month rather than trusting this figure. If it runs hot,
+the next lever is moving `grace-expiry` and `plan-changes` onto the same minute as the gated floor
+grid so every hour has one window instead of two — not shortening the idle timeout, which only makes
+each wake more expensive.
+
+Neither widened interval delays a business rule past its stated window. A message alert is due 5
+minutes (`ALERT_DELAY_MIN`) after the message and the gate is armed when it is sent, so the first
+tick after that sends it. Payment confirmation does not wait for `payment-checks` at all: the
+callback route settles in its own `after()` and the browser's STK poller settles the payer's own
+checkout, so this job is the backstop for a callback that never arrived. Grace expiry, plan changes
+and the verification lifecycle keep their own schedules.
+
+**Vercel Hobby is not a steady state.** Hobby is for personal or non-commercial use, and a
+paid-subscription marketplace is not that (Vercel [Terms](https://vercel.com/legal/terms),
+[Fair Use](https://vercel.com/docs/limits/fair-use-guidelines)). The project stays deployed with no
+custom domain purely as an emergency rollback; serving live paying traffic from it would put the
+account back outside those terms.
 
 ### Runtime configuration
 
@@ -128,36 +240,64 @@ the Worker would silently fall back to the forgeable headers.
 
 ### Required provider updates before cutover
 
+Every step here changes a provider and needs the owner's explicit approval for that step. Nothing
+below is done as part of ordinary implementation work.
+
 1. Verify the Cloudflare Worker production settings and add all required variables/secrets from the
-   list above. The currently inspected Worker did not show secret bindings; do not assume it has
-   Vercel's environment.
-2. Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to the canonical HTTPS domain. Rebuild
-   after changing any NEXT_PUBLIC_* setting.
-3. Add the apex and www origins to public and private object-storage CORS rules as appropriate.
-   Keep verification documents private.
-4. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
+   list above. 25 are set; **absent as of 2026-12-23**: `UPSTASH_REDIS_REST_URL`,
+   `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`, `EMAIL_FROM`. The Upstash pair is not optional in
+   production — `getRateLimiter` throws `RateLimitUnavailableError` without it, so sign-in and every
+   rate-limited action fail closed, and the job wake gate silently falls back to "always run", which
+   is what exhausted the Neon allowance.
+2. Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to `https://verifiedproperties.co.ke`.
+   Rebuild after changing any NEXT_PUBLIC_* setting; they are baked in at build time.
+3. Add the apex origin to the CORS rules of **both** object-storage buckets. The public bucket now
+   receives browser PUTs as well (finished photo and avatar variants go straight to their final
+   keys), and the private bucket receives verification documents. Allowed methods `PUT`, `GET`,
+   `HEAD`; allowed headers `content-type` **and `cache-control`**. Keep verification documents
+   private.
+
+   The `cache-control` header is not optional: a public variant's PUT is signed with
+   `IMMUTABLE_CACHE`, and the browser must send it or the signature will not match. If uploads
+   start failing with a 403 from the storage host right after cutover, this rule is the first
+   thing to check.
+4. Confirm the public bucket serves `X-Content-Type-Options: nosniff` and that objects keep the
+   `image/webp` content type and the year-long `Cache-Control` the presign fixed.
+5. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
    and IP handling through Cloudflare. Keep STK callback confirmation and the STK Query API checks.
-5. Update QStash schedules to call the Cloudflare domain using
-   npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke.
-6. Confirm email sender configuration and links, Better Auth cookies/origins, and payment webhooks
-   on a non-production preview before production traffic is switched.
+6. Re-point all nine QStash schedules with
+   `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke`. Six of the nine reported
+   `FAIL` on their last run while pointed at Vercel; re-check with `npm run jobs:schedule -- --list`
+   after the move.
+7. Verify the sending domain in Resend before relying on `EMAIL_FROM`, and confirm Better Auth
+   cookies and trusted origins use the apex.
 
 ### Build, verify, cut over, and roll back
 
 1. Run npx vinext check, npm run typecheck, npm run lint, npm test, npm run build, and
    npm run build:vinext.
-2. Configure non-production values and run npm run dev:vinext; verify public pages, auth/session
-   behavior, uploads, cache invalidation, /api/health, and safe callback/job simulations.
-3. Set production Worker values/secrets, build with the production public URL, and perform the
-   Cloudflare dry run. Review the resource plan because the self-contained Response Store provisions
-   cache resources.
-4. After the Worker is deployed and passes smoke checks, approve and attach
-   verifiedproperties.co.ke and www.verifiedproperties.co.ke as Worker custom domains. Verify
-   TLS, apex/WWW behavior, callbacks, email links, images, login, listing and billing flows. Do not
-   disable Vercel during this verification.
-5. Roll back by restoring the domain to the still-ready Vercel deployment and reverting provider
-   callbacks/schedules to the Vercel URL. Leave the Vercel project and its production environment
-   intact until Cloudflare has been stable.
+2. Merge to `main` **before** cutover, so the Vercel rollback target is not older than the Worker.
+3. Configure non-production values and run npm run dev:vinext; verify public pages, auth/session
+   behavior, uploads (photo, avatar, agency logo, image document, PDF), cache invalidation,
+   /api/health, and safe callback/job simulations. Test one upload on an old browser build.
+4. Set production Worker values/secrets, build with the production public URL, and perform the
+   Cloudflare dry run. **Report the resource plan and wait for approval**: the self-contained
+   Response Store provisions cache resources, and `cloudflare.config.ts` now declares
+   `domains: ["verifiedproperties.co.ke"]`, which is applied on deploy.
+5. On approval, deploy and smoke-test on the workers.dev host (`workersDev: true` keeps it alive),
+   then bind the apex. There are **no Worker routes**, no Vercel fallthrough and no `/account/*`
+   carve-out.
+6. Redirect `www` to the apex with a zone Redirect Rule (`www.verifiedproperties.co.ke/*` →
+   `https://verifiedproperties.co.ke/$1`, 301) plus a proxied DNS record for `www`. A rule costs no
+   Worker request and needs no second custom domain.
+7. Set the zone's SSL mode to **Full (strict)**; it is currently `full`.
+8. Verify TLS, apex/www behaviour, callbacks, email links, images, login, listing and billing flows.
+   Then remove any custom domain from the Vercel project and leave it deployed, domain-free.
+9. **Roll back** by pointing the apex back at Vercel — attach the domain to the Vercel project and
+   revert provider callbacks and QStash schedules to the Vercel URL. Treat this as an emergency
+   path, not a resting state: Hobby does not permit serving this site's paying traffic, so fix
+   forward and return to Cloudflare. Keep the Vercel project and its production environment intact
+   until Cloudflare has been stable.
 
 Do not run a real payment during preview testing. Do not migrate, seed, reset, or otherwise mutate
 the production database during hosting setup.
@@ -218,13 +358,18 @@ Jobs are run by Upstash QStash schedules calling `POST /api/jobs/<job>`.
 1. Admin → **Jobs & emails** (`/admin/jobs`): which job, when it last finished.
 2. Upstash console → QStash → **Schedules**: the `vpk-<job>` schedule exists and is not paused.
    **Logs / DLQ**: are deliveries failing (401/403 = signing keys; 5xx = the route; timeouts)?
-3. Signing keys rotated? `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` in Vercel must
-   match the console. Redeploy from Git after changing them.
-4. Schedules missing (new QStash account or region): `npm run jobs:schedule -- https://verifiedpropertieske.vercel.app`
-   with `QSTASH_TOKEN` in `.env.local`.
-5. QStash free plan: about 440 deliveries a day against 1,000. If the quota ran out, deliveries
-   stop until the next day; upgrade or reduce frequency.
-6. To catch up by hand: `npm run jobs:run -- <job>` runs it against the database in `.env`
+3. Signing keys rotated? `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` on the host must
+   match the console. Redeploy after changing them.
+4. Schedules missing (new QStash account or region):
+   `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke` with `QSTASH_TOKEN` in
+   `.env.local`. Use the host the site is actually served from.
+5. QStash free plan: **197 deliveries a day against 500** since the intervals were widened
+   (2026-12-23). If the quota ran out, deliveries stop until the next day; reduce frequency rather
+   than upgrading — the two polling jobs are gated, so a longer cron costs almost nothing.
+6. Overdue but nothing wrong? `notifications` and `payment-checks` write no `job_runs` row on a tick
+   the wake gate declined, so "last finished" can legitimately be up to `WAKE_FLOOR_MIN` (60 min)
+   old, and the alert fires at twice that.
+7. To catch up by hand: `npm run jobs:run -- <job>` runs it against the database in `.env`
    (local dev, **not** production). For production, trigger the schedule from the QStash console.
 
 ### `jobs_failing`
@@ -278,11 +423,15 @@ alert, and weekly.
 
 ## 3. Roll back a bad deploy
 
-**Fastest (no code change):** Vercel → Project → **Deployments** → the previous deployment marked
-**Ready** → **⋯** → **Promote to Production**. The live site switches in seconds. The next push to
-`main` deploys normally again, so fix forward before pushing.
+**On Cloudflare (after cutover):** Workers & Pages → the Worker → **Deployments** → the previous
+version → roll back to it. The apex switches with it; the custom domain stays bound to the Worker.
 
-**Through Git:** `git revert <bad commit>` on `main`, push, wait for **Ready**.
+**On Vercel (until cutover, and for the emergency path):** Vercel → Project → **Deployments** → the
+previous deployment marked **Ready** → **⋯** → **Promote to Production**. The live site switches in
+seconds. The next push to `main` deploys normally again, so fix forward before pushing.
+
+**Through Git:** `git revert <bad commit>` on `main`, push, then redeploy the Worker (`cf deploy`)
+or wait for Vercel's **Ready**.
 
 **Database migrations don't roll back with the code.** Every migration so far is additive, so the
 previous deployment runs against the newer schema. If a future migration is destructive, write its

@@ -10,12 +10,14 @@ import { finalizeLogoUploadAction, removeLogoAction, requestLogoUploadAction } f
 import { FormAlert } from "@/components/forms/FormAlert";
 import { Avatar, Button } from "@/components/ui";
 import type { ActionState } from "@/lib/action-state";
-import { IMAGE_MIME_TYPES, MAX_UPLOAD_BYTES, MIN_AVATAR_SIDE, isImageMime } from "@/lib/storage/limits";
-import { putFile } from "@/lib/storage/put-file";
+import { EncodeError, encodeAvatar } from "@/lib/storage/encode-image";
+import { IMAGE_MIME_TYPES, MAX_UPLOAD_BYTES, MIN_AVATAR_SIDE, REJECT_MESSAGES, isImageMime } from "@/lib/storage/limits";
+import { putVariants } from "@/lib/storage/put-file";
 
-type Step = "idle" | "uploading" | "processing" | "removing";
+type Step = "idle" | "preparing" | "uploading" | "processing" | "removing";
 
 const STEP_TEXT: Record<Exclude<Step, "idle">, string> = {
+  preparing: "Preparing…",
   uploading: "Uploading…",
   processing: "Processing…",
   removing: "Removing…",
@@ -43,8 +45,9 @@ const KINDS = {
 
 /**
  * "Profile photo" panel on Listing profile (prompt lister-avatars), and the agency logo panel.
- * Pre-checks type and size for a quick message, then uploads straight to storage; the server
- * re-checks everything.
+ * Pre-checks type and size for a quick message, crops and encodes the square WebP variants in the
+ * browser (prompt `free-tier-hosting`), then uploads them straight to storage; the server validates
+ * every stored object before the row points at it.
  */
 export function AvatarUploader({ name, avatarUrl, kind = "avatar" }: { name: string; avatarUrl: string | null; kind?: keyof typeof KINDS }) {
   const config = KINDS[kind];
@@ -60,15 +63,31 @@ export function AvatarUploader({ name, avatarUrl, kind = "avatar" }: { name: str
   };
 
   async function upload(file: File) {
-    if (!isImageMime(file.type)) return fail("Upload a JPEG, PNG or WebP photo.");
-    if (file.size > MAX_UPLOAD_BYTES) return fail("Photos must be 8 MB or smaller.");
+    if (!isImageMime(file.type)) return fail(REJECT_MESSAGES.type);
+    if (file.size > MAX_UPLOAD_BYTES) return fail(REJECT_MESSAGES.size);
     setNotice({});
+    setStep("preparing");
+
+    let variants;
+    try {
+      variants = await encodeAvatar(file);
+    } catch (error) {
+      return fail(error instanceof EncodeError ? error.userMessage : REJECT_MESSAGES.unreadable);
+    }
+
     setStep("uploading");
-    const request = await config.request({ contentType: file.type, size: file.size });
+    const request = await config.request({ variants: variants.map((variant) => ({ width: variant.size, size: variant.blob.size })) });
     if (!request.ok) return fail(request.error);
-    if (!(await putFile(request.uploadUrl, file, () => undefined))) return fail("The upload didn't finish. Please try again.");
+    const uploads = request.uploads.map((upload) => ({
+      url: upload.url,
+      blob: variants.find((variant) => variant.size === upload.width)?.blob,
+    }));
+    if (uploads.some((upload) => !upload.blob)) return fail(REJECT_MESSAGES.incomplete);
+    if (!(await putVariants(uploads as { url: string; blob: Blob }[], () => undefined))) {
+      return fail("The upload didn't finish. Please try again.");
+    }
     setStep("processing");
-    const result = await config.finalize({ uploadKey: request.uploadKey });
+    const result = await config.finalize({ baseKey: request.baseKey });
     if (!result.ok) return fail(result.error);
     setNotice({ ok: true, message: result.message });
     setStep("idle");
@@ -115,7 +134,7 @@ export function AvatarUploader({ name, avatarUrl, kind = "avatar" }: { name: str
               tabIndex={-1}
               aria-hidden="true"
             />
-            <Button type="button" variant="secondary" loading={step === "uploading" || step === "processing"} disabled={busy} onClick={() => input.current?.click()}>
+            <Button type="button" variant="secondary" loading={step === "preparing" || step === "uploading" || step === "processing"} disabled={busy} onClick={() => input.current?.click()}>
               {avatarUrl ? `Change ${config.noun}` : `Upload ${config.noun}`}
             </Button>
             {avatarUrl && (

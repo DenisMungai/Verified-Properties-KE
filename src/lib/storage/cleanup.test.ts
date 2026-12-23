@@ -44,6 +44,28 @@ describe("sweepOrphans", () => {
     expect(asked).toEqual([[kept, orphan]]);
   });
 
+  /**
+   * Since prompt `free-tier-hosting` the browser PUTs each variant to its final public key, so a
+   * failed upload can leave one or two of the three behind with no row ever written.
+   */
+  it("deletes what a half-finished multi-variant upload left behind", async () => {
+    const privateStore = createMemoryStore();
+    const publicStore = createMemoryStore();
+    seed(publicStore, `${orphan}-480.webp`, old);
+    seed(publicStore, `${orphan}-960.webp`, old);
+
+    const result = await sweepOrphans({
+      privateStore,
+      publicStore,
+      now,
+      referencedBaseKeys: async () => new Set(),
+      referencedAvatarKeys: async () => new Set(),
+    });
+
+    expect(result.imagesDeleted).toBe(2);
+    expect(publicStore.objects.size).toBe(0);
+  });
+
   it("deletes old avatars no profile points at and keeps the current and recent ones", async () => {
     const privateStore = createMemoryStore();
     const publicStore = createMemoryStore();

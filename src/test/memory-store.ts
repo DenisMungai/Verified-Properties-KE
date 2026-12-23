@@ -23,6 +23,14 @@ export function createMemoryStore(): ObjectStore & { objects: Map<string, Memory
       if (found.body.length > maxBytes) throw new TooLargeError();
       return found.body;
     },
+    async head(key) {
+      const found = objects.get(key);
+      return found ? { size: found.body.length, contentType: found.contentType } : null;
+    },
+    async getRange(key, length) {
+      const found = objects.get(key);
+      return found ? found.body.subarray(0, length) : null;
+    },
     async put(key, body, contentType) {
       objects.set(key, { body, contentType, lastModified: new Date() });
     },

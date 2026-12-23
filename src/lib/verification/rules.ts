@@ -3,7 +3,7 @@
  * status life cycle and its labels. Pure and client-safe: the upload UI shows the same numbers the
  * server enforces, and the server decides every transition with `canTransition`.
  */
-import { MAX_WORKER_MEGAPIXELS } from "@/lib/storage/limits";
+import { MAX_MEGAPIXELS } from "@/lib/storage/limits";
 
 /* -------------------------------------------------------------------------- */
 /* Documents (decision 1)                                                     */
@@ -66,7 +66,7 @@ export const DOCUMENT_REJECT_MESSAGES = {
   perType: `You can add up to ${MAX_FILES_PER_TYPE} files for each document.`,
   total: `You can add up to ${MAX_DOCUMENT_FILES} files in all.`,
   unreadable: "That file could not be read. Try saving it again as a PDF or JPEG.",
-  pixelLimit: `Image documents must be ${MAX_WORKER_MEGAPIXELS} megapixels or smaller.`,
+  pixelLimit: `Image documents must be ${MAX_MEGAPIXELS} megapixels or smaller.`,
 } as const;
 
 /**

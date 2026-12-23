@@ -26,7 +26,7 @@ describe("sniffDocumentType", () => {
   });
 });
 
-describe("cleanDocument (S12 decision 1)", () => {
+describe("cleanDocument (S12 decision 1; free-tier-hosting decision 8)", () => {
   it("keeps a complete PDF as uploaded", async () => {
     const clean = await cleanDocument(PDF);
     expect(clean.contentType).toBe("application/pdf");
@@ -37,14 +37,16 @@ describe("cleanDocument (S12 decision 1)", () => {
     await expect(cleanDocument(Buffer.from("%PDF-1.4\n1 0 obj", "latin1"))).rejects.toBeInstanceOf(DocumentRejectedError);
   });
 
-  it("re-encodes images and drops EXIF and GPS data", async () => {
+  /**
+   * The browser now re-encodes image documents to JPEG, which is what drops their EXIF and GPS
+   * data; the server stores the bytes it receives, because decoding does not fit in Workers Free's
+   * 10 ms CPU budget. These documents are private and only ever reached through a presigned URL.
+   */
+  it("stores an image document as it arrives, without decoding it", async () => {
     const raw = await jpegWithGps();
-    expect((await sharp(raw).metadata()).exif).toBeDefined();
     const clean = await cleanDocument(raw);
     expect(clean.contentType).toBe("image/jpeg");
-    const meta = await sharp(clean.body).metadata();
-    expect(meta.exif).toBeUndefined();
-    expect(clean.body.includes(Buffer.from("secret-owner"))).toBe(false);
+    expect(clean.body.equals(raw)).toBe(true);
   });
 
   it("refuses text renamed to .pdf and empty files", async () => {
@@ -52,9 +54,9 @@ describe("cleanDocument (S12 decision 1)", () => {
     await expect(cleanDocument(Buffer.alloc(0))).rejects.toThrow("That file is empty.");
   });
 
-  it("refuses a corrupt image", async () => {
-    const corrupt = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
-    await expect(cleanDocument(corrupt)).rejects.toBeInstanceOf(DocumentRejectedError);
+  it("refuses a file whose signature is not one of the three types", async () => {
+    const svg = Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>");
+    await expect(cleanDocument(svg)).rejects.toThrow("Upload a PDF, JPEG or PNG file.");
   });
 });
 

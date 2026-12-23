@@ -6,10 +6,21 @@ import {
   MIN_AVATAR_SIDE,
   MIN_PHOTO_HEIGHT,
   MIN_PHOTO_WIDTH,
+  REJECT_MESSAGES,
   VARIANT_WIDTHS,
   type AvatarSize,
   type VariantWidth,
 } from "./limits";
+
+/**
+ * Server-side image processing with sharp. Since prompt `free-tier-hosting` this is **not** in the
+ * request path: the browser produces the stored variants (`encode-image.ts`) and the server only
+ * inspects the containers (`ingest.ts`). It stays for `npm run db:seed`, the unit tests that pin the
+ * variant rules, and as a documented fallback for a host with real CPU to spend. Nothing a Server
+ * Action or route handler reaches may import it, or sharp lands in the Worker bundle.
+ */
+
+export { REJECT_MESSAGES };
 
 export type DetectedType = "jpeg" | "png" | "webp";
 
@@ -29,14 +40,6 @@ export class ImageRejectedError extends Error {
     this.name = "ImageRejectedError";
   }
 }
-
-export const REJECT_MESSAGES = {
-  type: "Upload a JPEG, PNG or WebP photo.",
-  size: "Photos must be 8 MB or smaller.",
-  dimensions: `Photos must be at least ${MIN_PHOTO_WIDTH} × ${MIN_PHOTO_HEIGHT} pixels.`,
-  unreadable: "That image could not be read. Try exporting it as a JPEG.",
-  avatarDimensions: `Profile photos must be at least ${MIN_AVATAR_SIDE} × ${MIN_AVATAR_SIDE} pixels.`,
-} as const;
 
 export interface ProcessedVariant {
   width: VariantWidth;

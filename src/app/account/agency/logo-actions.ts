@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getDb } from "@/db";
-import { adminAgencyId, setAgencyLogo } from "@/db/queries/agencies";
+import { adminAgencyId, referencedLogoKeys, setAgencyLogo } from "@/db/queries/agencies";
 import type { ClientActionResult } from "@/lib/action-state";
 import { invalidatePublicListings } from "@/lib/cache/public-listings";
 import { POLICIES } from "@/lib/rate-limit";
@@ -35,15 +35,16 @@ const AGENCY_LOGO: AvatarSlot<string> = {
   },
   resolve: (userId) => adminAgencyId(getDb(), userId),
   storageOwner: (agencyId) => agencyLogoOwner(agencyId),
+  referenced: async (baseKey) => (await referencedLogoKeys(getDb(), [baseKey])).size > 0,
   save: (tx, userId, agencyId, baseKey) => setAgencyLogo(tx, userId, agencyId, baseKey),
 };
 
-export async function requestLogoUploadAction(input: { contentType: string; size: number }): Promise<UploadRequestResult> {
+export async function requestLogoUploadAction(input: { variants: { width: number; size: number }[] }): Promise<UploadRequestResult> {
   const user = await requireUser(AGENCY_PATH);
   return requestAvatarSlotUpload(AGENCY_LOGO, user.id, input);
 }
 
-export async function finalizeLogoUploadAction(input: { uploadKey: string }): Promise<ClientActionResult> {
+export async function finalizeLogoUploadAction(input: { baseKey: string }): Promise<ClientActionResult> {
   const user = await requireUser(AGENCY_PATH);
   const result = await finalizeAvatarSlotUpload(AGENCY_LOGO, user.id, input);
   if (result.ok) {

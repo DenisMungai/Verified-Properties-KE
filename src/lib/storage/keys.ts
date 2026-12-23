@@ -21,6 +21,12 @@ export const UPLOADS_PREFIX = "uploads/";
 export const LISTINGS_PREFIX = "listings/";
 export const AVATARS_PREFIX = "avatars/";
 
+/**
+ * Temporary listing-photo and avatar uploads. Since prompt `free-tier-hosting` the live path PUTs
+ * finished variants straight to their final public keys, so these are kept for the documented
+ * server-side sharp fallback (`image-processing.ts`) and for the prefix the orphan sweep still
+ * walks for verification documents; nothing in the request path issues one.
+ */
 export function uploadKeyPrefix(userId: string, listingId: string): string {
   if (!SAFE_SEGMENT.test(userId) || !UUID.test(listingId)) throw new Error("Unsafe storage key segment");
   return `${UPLOADS_PREFIX}${userId}/${listingId}/`;
@@ -45,6 +51,17 @@ export function isOwnUploadKey(key: string, userId: string, listingId: string): 
 export function newImageBaseKey(listingId: string): string {
   if (!UUID.test(listingId)) throw new Error("Unsafe storage key segment");
   return `${LISTINGS_PREFIX}${listingId}/${randomUUID()}`;
+}
+
+/**
+ * True only for a base key this server could have issued for this listing. Finalize takes the base
+ * key back from the browser (prompt `free-tier-hosting` decision 2), so it is re-checked here
+ * before anything is read, deleted or written under it.
+ */
+export function isListingImageBaseKey(baseKey: string, listingId: string): boolean {
+  if (!UUID.test(listingId)) return false;
+  const prefix = `${LISTINGS_PREFIX}${listingId}/`;
+  return baseKey.startsWith(prefix) && UUID.test(baseKey.slice(prefix.length));
 }
 
 export function variantKeys(baseKey: string): string[] {
@@ -89,6 +106,13 @@ export function newAvatarBaseKey(userId: string): string {
 export function agencyLogoOwner(agencyId: string): string {
   if (!UUID.test(agencyId)) throw new Error("Unsafe storage key segment");
   return `agency-${agencyId.toLowerCase()}`;
+}
+
+/** True only for an avatar base key this server could have issued for this owner segment. */
+export function isOwnAvatarBaseKey(baseKey: string, userId: string): boolean {
+  if (!SAFE_SEGMENT.test(userId)) return false;
+  const prefix = `${AVATARS_PREFIX}${userId}/`;
+  return baseKey.startsWith(prefix) && UUID.test(baseKey.slice(prefix.length));
 }
 
 export function avatarVariantKeys(baseKey: string): string[] {

@@ -290,3 +290,11 @@ over-engineering, long route handlers, mixed UI and business logic, and unreques
 
 When in doubt: keep it small, follow the plan, preserve server/client boundaries, ask a focused
 question, write the prompt, get approval, implement, run checks, share test steps.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

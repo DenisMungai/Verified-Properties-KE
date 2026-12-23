@@ -27,34 +27,40 @@ npm run dev                  # http://localhost:3000, component guide at /styleg
 Tests and the build run without any env file. Running the app needs `DATABASE_URL` and
 `BETTER_AUTH_SECRET` (generate with `openssl rand -base64 48`).
 
-### Cloudflare Workers migration
+### Hosting: one Cloudflare origin
 
-The Cloudflare Workers build uses vinext and is being prepared alongside the current Vercel
-production deployment. Cloudflare production is not live until its secrets are configured, the
-Worker is deployed and smoke-tested, and the custom domain is approved and activated.
+The site is built for a single Cloudflare Worker on `verifiedproperties.co.ke`, on free tiers
+throughout (owner decision 2026-12-23). Cloudflare production is not live until its secrets are
+configured, the Worker is deployed and smoke-tested, and the custom domain is approved and
+activated. Vercel stays deployed with no domain attached as an emergency rollback only: Hobby is for
+personal or non-commercial use, so live paying traffic must not be served from it.
 
 Run the local Worker build with the following npm scripts: dev:vinext, build:vinext, and
 start:vinext.
 
 The Worker is configured in cloudflare.config.ts and uses a self-contained Workers Response Store
-for public cached data and responses. Listing and avatar URLs already select stored WebP variants,
-so no request-time image optimizer is configured. Cloudflare builds use Worker-safe WASM codecs for
-photo variants and private verification-document image sanitization. They cap decoded inputs at
-8 megapixels to fit the Worker memory budget; the existing Node.js/Vercel path continues using
-sharp.
+for public cached data and responses. Listing and avatar URLs select stored WebP variants, so no
+request-time image optimizer is configured.
+
+**Images are encoded in the browser.** Workers Free allows 10 ms of CPU per request, which is not
+enough to decode a photograph, so `src/lib/storage/encode-image.ts` resizes and encodes every stored
+variant client-side and uploads each one to the final key the server signed for it. The server never
+decodes: `src/lib/storage/ingest.ts` checks each stored object with a `head` and reads its size out
+of the WebP container (`webp-header.ts`). `image-processing.ts` keeps the sharp path for
+`npm run db:seed`, the unit tests and a documented fallback; nothing in the request path may import
+it. `docs/OPERATIONS.md` records what this changes about the upload trust boundary.
 
 Set NEXT_PUBLIC_APP_URL to https://verifiedproperties.co.ke at build time for production. Runtime
 credentials belong in Cloudflare Worker secrets, not cloudflare.config.ts or this repository. Use
-docs/OPERATIONS.md under “Cloudflare Workers migration” for the variable list, provider updates,
-deployment sequence, health checks, and rollback steps. Keep Vercel available until Cloudflare
-production passes those checks.
+docs/OPERATIONS.md under “Hosting: one Cloudflare origin” for the variable list, provider updates,
+deployment sequence, health checks, and rollback steps.
 
 ### Email and rate limits in development
 
 Without `RESEND_API_KEY` / `EMAIL_FROM`, verification and reset emails are printed to the
 `npm run dev` terminal (recipient masked, link shown). Without `UPSTASH_REDIS_REST_*`, rate limits
-run in memory. In production (`next start` or Vercel) both are required: the app refuses to send
-email or accept sign-ins without them.
+run in memory. In production (`next start` or the deployed Worker) both are required: the app
+refuses to send email or accept sign-ins without them.
 
 ### First admin
 
@@ -77,11 +83,12 @@ ADMIN_CREATE_CONFIRM=yes npm run admin:create -- you@example.com --role billing_
 4. For integration tests: set `TEST_DATABASE_URL` to the `test` branch, migrate that branch (run
    `npm run db:migrate` with `DATABASE_URL_UNPOOLED` pointing at it), then
    `npm run test:integration`.
-5. **Region:** Neon `aws-eu-central-1` pairs with Vercel `fra1`, which `vercel.json` pins for the
-   app's functions. Every query is a network round trip, so keep the two together: from Kenya, a
-   Singapore database took about 1.4s per query against about 0.2s for Frankfurt.
-6. **Production:** Vercel's `DATABASE_URL` is the `production` branch's **pooled** string. After a
-   new migration, run `npm run db:migrate` against its direct string too (set
+5. **Region:** Neon `aws-eu-central-1` is close to Cloudflare's European colos (and to Vercel
+   `fra1`, which `vercel.json` still pins for the rollback deployment). Every query is a network
+   round trip, so keep them together: from Kenya, a Singapore database took about 1.4s per query
+   against about 0.2s for Frankfurt.
+6. **Production:** `DATABASE_URL` is the `production` branch's **pooled** string, held as a Worker
+   secret. After a new migration, run `npm run db:migrate` against its direct string too (set
    `DATABASE_URL_UNPOOLED` for that one command), or the live site falls behind.
 
 `drizzle/0000_extensions.sql` enables `pg_trgm`. `0001_core_schema.sql` creates the core tables
@@ -112,15 +119,18 @@ dev-only routes under `/api/dev-storage/`, which return 404 in production or onc
 Production refuses uploads until storage is configured. Setup, once per branch:
 
 1. On the Neon branch, create two buckets: `listing-photos` (**public_read**, processed photos)
-   and `private-uploads` (**private**, temporary uploads, later verification documents).
+   and `private-uploads` (**private**, verification documents and their temporary uploads).
 2. Issue a Neon credential on that branch with `storage:read` and `storage:write`, and set the
-   `STORAGE_*` variables (see `.env.example`) in Vercel and `.env.local`. The public base URL is
-   `<branch storage endpoint>/listing-photos`.
-3. Add a CORS rule on both buckets so browsers can upload directly (S3 `PutBucketCors`):
+   `STORAGE_*` variables (see `.env.example`) as Worker secrets and in `.env.local`. The public
+   base URL is `<branch storage endpoint>/listing-photos`.
+3. Add a CORS rule on both buckets so browsers can upload directly (S3 `PutBucketCors`). Both
+   need it: finished photo and avatar variants are PUT to the **public** bucket and verification
+   documents to the **private** one.
 
    ```json
    [{ "AllowedOrigins": ["http://localhost:3000", "https://<your-domain>"],
-      "AllowedMethods": ["PUT", "GET", "HEAD"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+      "AllowedMethods": ["PUT", "GET", "HEAD"], "AllowedHeaders": ["content-type", "cache-control"],
+      "MaxAgeSeconds": 3600 }]
    ```
 
 4. Stale `uploads/` in the private bucket are removed by the orphan sweep

@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getDb } from "@/db";
-import { clearAvatar, getListerProfile, setAvatar } from "@/db/queries/lister-profiles";
+import { clearAvatar, getListerProfile, referencedAvatarKeys, setAvatar } from "@/db/queries/lister-profiles";
 import type { ClientActionResult } from "@/lib/action-state";
 import { invalidatePublicListings } from "@/lib/cache/public-listings";
 import { POLICIES } from "@/lib/rate-limit";
@@ -34,15 +34,16 @@ const PROFILE_PHOTO: AvatarSlot<string> = {
   },
   resolve: async (userId) => ((await getListerProfile(getDb(), userId)) ? userId : null),
   storageOwner: (userId) => userId,
+  referenced: async (baseKey) => (await referencedAvatarKeys(getDb(), [baseKey])).size > 0,
   save: (tx, userId, _target, baseKey) => (baseKey ? setAvatar(tx, userId, baseKey) : clearAvatar(tx, userId)),
 };
 
-export async function requestAvatarUploadAction(input: { contentType: string; size: number }): Promise<UploadRequestResult> {
+export async function requestAvatarUploadAction(input: { variants: { width: number; size: number }[] }): Promise<UploadRequestResult> {
   const user = await requireUser(PROFILE_PATH);
   return requestAvatarSlotUpload(PROFILE_PHOTO, user.id, input);
 }
 
-export async function finalizeAvatarUploadAction(input: { uploadKey: string }): Promise<ClientActionResult> {
+export async function finalizeAvatarUploadAction(input: { baseKey: string }): Promise<ClientActionResult> {
   const user = await requireUser(PROFILE_PATH);
   const result = await finalizeAvatarSlotUpload(PROFILE_PHOTO, user.id, input);
   if (result.ok) {

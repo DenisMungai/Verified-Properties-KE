@@ -7,6 +7,7 @@ import {
   canAddPhoto,
   deletePhoto,
   movePhoto,
+  referencedBaseKeys,
   setCover,
   updatePhotoAlt,
   type PhotoFailure,
@@ -18,19 +19,21 @@ import { type ClientActionResult, GENERIC_FAILURE } from "@/lib/action-state";
 import { invalidateListing } from "@/lib/cache/public-listings";
 import { failureLogger } from "@/lib/log";
 import { POLICIES, RateLimitUnavailableError, checkRateLimits, rateLimitKey, tooManyAttemptsMessage } from "@/lib/rate-limit";
-import { getPrivateStore, getPublicStore } from "@/lib/storage";
-import { imageUploadRequestSchema } from "@/lib/storage/avatar-upload";
-import { deleteImageObjects, ingestUpload, UploadError } from "@/lib/storage/ingest";
-import { isOwnUploadKey, newUploadKey } from "@/lib/storage/keys";
-import { MAX_PHOTOS_PER_LISTING, PRESIGN_SECONDS } from "@/lib/storage/limits";
+import { getPublicStore } from "@/lib/storage";
+import { variantSizesSchema } from "@/lib/storage/avatar-upload";
+import { deleteImageObjects, finalizePhotoVariants, INVALID_UPLOAD, UploadError } from "@/lib/storage/ingest";
+import { isListingImageBaseKey, newImageBaseKey, variantKeys } from "@/lib/storage/keys";
+import { IMMUTABLE_CACHE, MAX_PHOTOS_PER_LISTING, MAX_VARIANT_BYTES, PRESIGN_SECONDS, VARIANT_WIDTHS } from "@/lib/storage/limits";
 import { StorageNotConfiguredError } from "@/lib/storage/object-store";
 import { photoAltSchema } from "@/lib/validation/listing";
 import { requireLister } from "./guard";
 import { deleteStoredPhotos } from "./stored-photos";
 
 /**
- * Photo Server Actions (prompt S4). File bytes never pass through here: the browser uploads to a
- * presigned URL, then `finalizePhotoUploadAction` verifies and processes the object. Every action
+ * Photo Server Actions (prompt S4; upload flow rebuilt in prompt `free-tier-hosting`). File bytes
+ * never pass through here and nothing here decodes an image: the browser encodes the three WebP
+ * variants and PUTs each to the final public key this server signed for it, then
+ * `finalizePhotoUploadAction` validates the stored objects and records the photo. Every action
  * re-checks the session, the manage rule and the listing status. Logs carry no keys, file names,
  * descriptions or personal data.
  */
@@ -54,18 +57,20 @@ function firstError(error: z.ZodError): string {
 }
 
 // listingId first, so its error is the one shown when several fields fail.
-const uploadRequestSchema = z.object({ listingId, ...imageUploadRequestSchema.shape });
+const uploadRequestSchema = z.object({ listingId, variants: variantSizesSchema(VARIANT_WIDTHS, MAX_VARIANT_BYTES) });
 
-/** Step 1: checks everything that can be checked before the bytes arrive, then signs one upload. */
+/**
+ * Step 1: checks everything that can be checked before the bytes arrive — session, the manage rule,
+ * listing status, photo count and the rate limit — then signs one PUT per variant.
+ */
 export async function requestPhotoUploadAction(input: {
   listingId: string;
-  contentType: string;
-  size: number;
-}): Promise<{ ok: true; uploadUrl: string; uploadKey: string } | { ok: false; error: string }> {
+  variants: { width: number; size: number }[];
+}): Promise<{ ok: true; baseKey: string; uploads: { width: number; url: string }[] } | { ok: false; error: string }> {
   const user = await requireLister("/account/listings");
   const parsed = uploadRequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { listingId: id, contentType, size } = parsed.data;
+  const { listingId: id, variants } = parsed.data;
 
   try {
     const allowed = await canAddPhoto(getDb(), user.id, id);
@@ -73,9 +78,15 @@ export async function requestPhotoUploadAction(input: {
     const limit = await checkRateLimits([[POLICIES.photoUploadPerUser, rateLimitKey(user.id)]]);
     if (!limit.ok) return { ok: false, error: tooManyAttemptsMessage(limit.retryAfterSeconds) };
 
-    const uploadKey = newUploadKey(user.id, id);
-    const uploadUrl = await getPrivateStore().presignPut(uploadKey, contentType, size, PRESIGN_SECONDS);
-    return { ok: true, uploadUrl, uploadKey };
+    const baseKey = newImageBaseKey(id);
+    const store = getPublicStore();
+    const keys = variantKeys(baseKey);
+    const uploads: { width: number; url: string }[] = [];
+    for (const [index, variant] of variants.entries()) {
+      // Content type is fixed here, never taken from the browser.
+      uploads.push({ width: variant.width, url: await store.presignPut(keys[index], "image/webp", variant.size, PRESIGN_SECONDS, IMMUTABLE_CACHE) });
+    }
+    return { ok: true, baseKey, uploads };
   } catch (error) {
     if (error instanceof StorageNotConfiguredError) {
       console.error("[storage] not configured");
@@ -86,7 +97,7 @@ export async function requestPhotoUploadAction(input: {
   }
 }
 
-const finalizeSchema = z.object({ listingId, uploadKey: z.string().max(200), altText: photoAltSchema });
+const finalizeSchema = z.object({ listingId, baseKey: z.string().max(200), altText: photoAltSchema });
 
 function addedMessage(result: { status: string; returnedToReview: boolean }): string | undefined {
   if (!result.returnedToReview) return undefined;
@@ -95,26 +106,38 @@ function addedMessage(result: { status: string; returnedToReview: boolean }): st
     : "Photo added. You added photos, so the listing is back in review.";
 }
 
-/** Step 2: verifies and processes the uploaded object, then records the photo. */
+/**
+ * Step 2: validates the stored variants, then records the photo.
+ *
+ * A base key is **not a secret**: every published listing page carries it in its image URLs. So
+ * before anything here can delete an object, two things are established — the key has the shape this
+ * server issues for this listing, and no photo row references it yet. A key that already has a row
+ * has been finalized once and can never be finalized again, which is what stops someone replaying a
+ * live photo's key to have its objects deleted out from under the row. Beyond that, a refused
+ * listing check deletes nothing at all and leaves the objects to `sweepOrphans`.
+ */
 export async function finalizePhotoUploadAction(input: z.input<typeof finalizeSchema>): Promise<ClientActionResult> {
   const user = await requireLister("/account/listings");
   const parsed = finalizeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: firstError(parsed.error) };
-  const { listingId: id, uploadKey, altText } = parsed.data;
+  const { listingId: id, baseKey, altText } = parsed.data;
+  if (!isListingImageBaseKey(baseKey, id)) return { ok: false, error: INVALID_UPLOAD };
 
   let publicStore;
   try {
-    const allowed = await canAddPhoto(getDb(), user.id, id);
-    if (!allowed.ok) {
-      // Only ever delete a key this user was issued for this listing.
-      if (isOwnUploadKey(uploadKey, user.id, id)) await getPrivateStore().delete([uploadKey]).catch(() => undefined);
-      return { ok: false, error: FAILURE_MESSAGES[allowed.reason] };
-    }
     publicStore = getPublicStore();
-    const ingested = await ingestUpload({ privateStore: getPrivateStore(), publicStore, userId: user.id, listingId: id, uploadKey });
-    const added = await withTransaction((tx) => addPhoto(tx, user.id, id, { ...ingested, altText }));
+    // Already recorded: a replay. Never touch its objects — a row depends on them.
+    if ((await referencedBaseKeys(getDb(), [baseKey])).size > 0) return { ok: false, error: INVALID_UPLOAD };
+
+    const allowed = await canAddPhoto(getDb(), user.id, id);
+    // No delete here: the caller may not manage this listing, and whatever is stored under the key
+    // is either their own orphan (the sweep takes it) or none of their business.
+    if (!allowed.ok) return { ok: false, error: FAILURE_MESSAGES[allowed.reason] };
+
+    const finalized = await finalizePhotoVariants({ publicStore, listingId: id, baseKey });
+    const added = await withTransaction((tx) => addPhoto(tx, user.id, id, { ...finalized, altText }));
     if (!added.ok) {
-      await deleteImageObjects(publicStore, ingested.baseKey).catch(() => undefined);
+      await deleteImageObjects(publicStore, finalized.baseKey).catch(() => undefined);
       return { ok: false, error: FAILURE_MESSAGES[added.reason] };
     }
     invalidateListing(id);

@@ -2,19 +2,30 @@ import type { JobName } from "./types";
 import { WAKE_FLOOR_MIN } from "./wake";
 
 /**
- * QStash schedules (prompt S9 decision 14). Crons are UTC; Nairobi is UTC+3 with no daylight
- * saving. About 440 deliveries a day since S16 (288 of them `notifications`), within QStash's free
- * 1,000 a day. Registered by `npm run jobs:schedule`.
+ * QStash schedules (prompt S9 decision 14; intervals widened by prompt `free-tier-hosting` part B).
+ * Crons are UTC; Nairobi is UTC+3 with no daylight saving. Registered by `npm run jobs:schedule`.
+ *
+ * 197 deliveries a day against QStash's free 500: 96 `notifications` (every 15 minutes), 48
+ * `payment-checks` (every 30), 24 each for the two hourly jobs, and one each for the five daily
+ * ones. Both polling jobs sit behind the Redis wake gate, so most of those ticks finish without
+ * opening a database connection (`src/lib/jobs/wake.ts`).
+ *
+ * Neither interval delays a business rule past its stated window. A message alert is due
+ * `ALERT_DELAY_MIN` (5 minutes) after the message, and §6 states no deadline for it; the gate arms
+ * on the send, so the first tick after that sends it. Payment confirmation does not wait for
+ * `payment-checks` at all: the callback route settles in its own `after()` and the browser's STK
+ * poller settles the payer's own checkout. This job is the backstop for a callback that never
+ * arrived, and both grace expiry and the verification lifecycle keep their own schedules.
  */
 export const JOB_SCHEDULES: Record<JobName, { cron: string; nairobi: string }> = {
   "grace-expiry": { cron: "5 * * * *", nairobi: "hourly at :05" },
   "plan-changes": { cron: "10 * * * *", nairobi: "hourly at :10" },
-  "payment-checks": { cron: "*/15 * * * *", nairobi: "every 15 minutes" },
+  "payment-checks": { cron: "*/30 * * * *", nairobi: "every 30 minutes" },
   "renewal-reminders": { cron: "0 4 * * *", nairobi: "07:00" },
   reconciliation: { cron: "0 22 * * *", nairobi: "01:00" },
   "storage-cleanup": { cron: "0 0 * * *", nairobi: "03:00" },
   "verification-lifecycle": { cron: "5 4 * * *", nairobi: "07:05" },
-  notifications: { cron: "*/5 * * * *", nairobi: "every 5 minutes" },
+  notifications: { cron: "*/15 * * * *", nairobi: "every 15 minutes" },
   "review-reminders": { cron: "0 5 * * *", nairobi: "08:00" },
 };
 
@@ -23,7 +34,7 @@ const HOUR = 60 * MINUTE;
 
 /**
  * How often each job runs, for the admin page's "Overdue" check (2× this with no finished run).
- * The two gated jobs are the wake-gate floor, not their cron: they still fire every 5 and 15
+ * The two gated jobs are the wake-gate floor, not their cron: they still fire every 15 and 30
  * minutes, but a tick with nothing due finishes without writing a run (prompt
  * `jobs-redis-wake-gate`), so only the floor says how stale "no finished run" may legitimately get.
  */

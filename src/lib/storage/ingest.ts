@@ -1,15 +1,32 @@
 import "server-only";
-import { ImageRejectedError, processAvatar, processImage, REJECT_MESSAGES } from "@/lib/storage/image-processing";
+import { avatarVariantKeys, isListingImageBaseKey, isOwnAvatarBaseKey, variantKeys } from "./keys";
 import {
-  avatarVariantKeys,
-  isOwnAvatarUploadKey,
-  isOwnUploadKey,
-  newAvatarBaseKey,
-  newImageBaseKey,
-  variantKeys,
-} from "./keys";
-import { MAX_UPLOAD_BYTES, variantSuffix } from "./limits";
-import { IMMUTABLE_CACHE, TooLargeError, type ObjectStore } from "./object-store";
+  AVATAR_SIZES,
+  MAX_AVATAR_VARIANT_BYTES,
+  MAX_VARIANT_BYTES,
+  MIN_AVATAR_SIDE,
+  MIN_PHOTO_HEIGHT,
+  MIN_PHOTO_WIDTH,
+  REJECT_MESSAGES,
+  VARIANT_WIDTHS,
+  variantSuffix,
+  type AvatarSize,
+  type VariantWidth,
+} from "./limits";
+import { type ObjectStore } from "./object-store";
+import { readWebpDimensions, WEBP_HEADER_BYTES } from "./webp-header";
+
+/**
+ * Finalizing an upload (prompt `free-tier-hosting` decisions 1–5). The browser encodes the variants
+ * and PUTs each one to the final public key the server signed for it, so nothing here decodes an
+ * image: each stored object is checked with a `head` and the first bytes of its WebP container.
+ *
+ * This is a deliberate reduction in guarantee. Before, every stored pixel had been produced by
+ * trusted code; now a signed-in user can store a valid WebP container with an arbitrary payload
+ * behind it. It is accepted because images are not executed, they are served from the storage host
+ * rather than the app origin with a fixed `image/webp` type and `nosniff`, keys are server-generated
+ * and scoped per user, and the size caps below still apply. `docs/OPERATIONS.md` records it.
+ */
 
 export class UploadError extends Error {
   constructor(public readonly userMessage: string) {
@@ -18,52 +35,67 @@ export class UploadError extends Error {
   }
 }
 
-export interface IngestedImage {
+/** Shown when the browser sends a key or a variant list the server would never have issued. */
+export const INVALID_UPLOAD = "That upload is not valid. Please try again.";
+
+export interface FinalizedImage {
   baseKey: string;
   width: number;
   height: number;
 }
 
+interface StoredDimensions {
+  width: number;
+  height: number;
+}
+
 /**
- * Turns a browser upload in the private bucket into verified, metadata-free WebP variants in the
- * public bucket. The temporary upload is always deleted, whether processing succeeds or fails.
+ * One stored variant: it must exist, be a plausible size, carry the content type it was signed
+ * with, and start with a WebP header we can read the dimensions out of. No decode.
  */
-export async function ingestUpload(args: {
-  privateStore: ObjectStore;
+async function readStoredVariant(store: ObjectStore, key: string, maxBytes: number): Promise<StoredDimensions> {
+  const info = await store.head(key);
+  if (!info) throw new UploadError(REJECT_MESSAGES.incomplete);
+  if (info.size === 0 || info.size > maxBytes) throw new UploadError(REJECT_MESSAGES.incomplete);
+  if (info.contentType !== "image/webp") throw new UploadError(REJECT_MESSAGES.incomplete);
+
+  const header = await store.getRange(key, WEBP_HEADER_BYTES);
+  const dimensions = header ? readWebpDimensions(header) : null;
+  if (!dimensions) throw new UploadError(REJECT_MESSAGES.unreadable);
+  return dimensions;
+}
+
+/**
+ * Checks every variant the browser uploaded under `baseKey` and returns the size to store on the
+ * image row. On any failure every variant of that base key is deleted, so a refused photo leaves
+ * nothing behind; whatever a half-finished upload left is removed by `sweepOrphans` anyway.
+ */
+export async function finalizePhotoVariants(args: {
   publicStore: ObjectStore;
-  userId: string;
   listingId: string;
-  uploadKey: string;
-}): Promise<IngestedImage> {
-  const { privateStore, publicStore, userId, listingId, uploadKey } = args;
-  // Only a key issued to this user for this listing, so nobody can ingest another person's
-  // upload or an arbitrary object in the bucket.
-  if (!isOwnUploadKey(uploadKey, userId, listingId)) {
-    throw new UploadError("That upload is not valid. Please try again.");
-  }
+  baseKey: string;
+}): Promise<FinalizedImage> {
+  const { publicStore, listingId, baseKey } = args;
+  // Only a base key this server could have issued for this listing, so nobody can point finalize at
+  // another listing's photos or at an arbitrary object in the bucket.
+  if (!isListingImageBaseKey(baseKey, listingId)) throw new UploadError(INVALID_UPLOAD);
 
   try {
-    const raw = await readUpload(privateStore, uploadKey);
-    let processed;
-    try {
-      processed = await processImage(raw);
-    } catch (error) {
-      if (error instanceof ImageRejectedError) throw new UploadError(error.reason);
-      throw error;
+    const sizes: StoredDimensions[] = [];
+    for (const width of VARIANT_WIDTHS as readonly VariantWidth[]) {
+      const stored = await readStoredVariant(publicStore, `${baseKey}${variantSuffix(width)}`, MAX_VARIANT_BYTES);
+      // A variant may be smaller than its target (a small source is never enlarged) but never larger.
+      if (stored.width > width || stored.height > width) throw new UploadError(REJECT_MESSAGES.incomplete);
+      sizes.push(stored);
     }
-
-    const baseKey = newImageBaseKey(listingId);
-    try {
-      for (const variant of processed.variants) {
-        await publicStore.put(`${baseKey}${variantSuffix(variant.width)}`, variant.body, "image/webp", IMMUTABLE_CACHE);
-      }
-    } catch (error) {
-      await deleteImageObjects(publicStore, baseKey).catch(() => undefined);
-      throw error;
+    const largest = sizes[sizes.length - 1];
+    if (largest.width < MIN_PHOTO_WIDTH || largest.height < MIN_PHOTO_HEIGHT) {
+      throw new UploadError(REJECT_MESSAGES.dimensions);
     }
-    return { baseKey, width: processed.width, height: processed.height };
-  } finally {
-    await privateStore.delete([uploadKey]).catch(() => undefined);
+    return { baseKey, width: largest.width, height: largest.height };
+  } catch (error) {
+    await deleteImageObjects(publicStore, baseKey).catch(() => undefined);
+    throw error;
   }
 }
 
@@ -72,55 +104,32 @@ export async function deleteImageObjects(store: ObjectStore, baseKey: string): P
   await store.delete(variantKeys(baseKey));
 }
 
-/** Reads a temporary upload, translating storage errors into the words shown to the user. */
-async function readUpload(privateStore: ObjectStore, uploadKey: string): Promise<Buffer> {
-  let raw: Buffer | null;
-  try {
-    raw = await privateStore.get(uploadKey, MAX_UPLOAD_BYTES);
-  } catch (error) {
-    if (error instanceof TooLargeError) throw new UploadError(REJECT_MESSAGES.size);
-    throw error;
-  }
-  if (!raw) throw new UploadError("We did not receive that photo. Please try again.");
-  return raw;
-}
-
 /**
- * A lister's profile photo, the same way as `ingestUpload`: only this user's own avatar upload
- * key, square WebP variants in the public bucket, and the temporary upload always deleted.
- * Returns the new avatar base key.
+ * The same check for a profile photo or an agency logo: fixed squares, so each variant must be
+ * exactly its target size. A stored square under `MIN_AVATAR_SIDE` is reported as too small —
+ * whether the *source* was large enough is settled in the browser, which crops and encodes it.
  */
-export async function ingestAvatarUpload(args: {
-  privateStore: ObjectStore;
+export async function finalizeAvatarVariants(args: {
   publicStore: ObjectStore;
   userId: string;
-  uploadKey: string;
+  baseKey: string;
 }): Promise<string> {
-  const { privateStore, publicStore, userId, uploadKey } = args;
-  if (!isOwnAvatarUploadKey(uploadKey, userId)) throw new UploadError("That upload is not valid. Please try again.");
+  const { publicStore, userId, baseKey } = args;
+  if (!isOwnAvatarBaseKey(baseKey, userId)) throw new UploadError(INVALID_UPLOAD);
 
   try {
-    const raw = await readUpload(privateStore, uploadKey);
-    let variants;
-    try {
-      variants = await processAvatar(raw);
-    } catch (error) {
-      if (error instanceof ImageRejectedError) throw new UploadError(error.reason);
-      throw error;
-    }
-
-    const baseKey = newAvatarBaseKey(userId);
-    try {
-      for (const variant of variants) {
-        await publicStore.put(`${baseKey}${variantSuffix(variant.size)}`, variant.body, "image/webp", IMMUTABLE_CACHE);
+    for (const size of AVATAR_SIZES as readonly AvatarSize[]) {
+      const stored = await readStoredVariant(publicStore, `${baseKey}${variantSuffix(size)}`, MAX_AVATAR_VARIANT_BYTES);
+      if (stored.width !== size || stored.height !== size) {
+        throw new UploadError(
+          Math.min(stored.width, stored.height) < MIN_AVATAR_SIDE ? REJECT_MESSAGES.avatarDimensions : REJECT_MESSAGES.incomplete,
+        );
       }
-    } catch (error) {
-      await deleteAvatarObjects(publicStore, baseKey).catch(() => undefined);
-      throw error;
     }
     return baseKey;
-  } finally {
-    await privateStore.delete([uploadKey]).catch(() => undefined);
+  } catch (error) {
+    await deleteAvatarObjects(publicStore, baseKey).catch(() => undefined);
+    throw error;
   }
 }
 

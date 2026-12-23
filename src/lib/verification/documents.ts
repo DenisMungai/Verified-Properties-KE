@@ -1,13 +1,17 @@
 import "server-only";
-import sharp from "sharp";
-import { MAX_INPUT_PIXELS } from "@/lib/storage/limits";
 import { DOCUMENT_REJECT_MESSAGES, type DocumentMime } from "./rules";
 import { sniffDocumentType } from "./sniff";
 
 /**
- * Checking and cleaning an uploaded verification document (prompt S12 decisions 1 and 6).
- * Images are decoded and re-encoded, which drops EXIF and GPS data and neutralises malformed or
- * polyglot files. PDFs are stored as uploaded once their signature checks out.
+ * Checking an uploaded verification document (prompt S12 decisions 1 and 6, revised by prompt
+ * `free-tier-hosting` decision 8).
+ *
+ * Nothing here decodes: a request must fit inside Cloudflare Workers Free's 10 ms CPU budget. The
+ * real type is still read from the first bytes, and a PDF must still end like one. Image documents
+ * are re-encoded to JPEG in the browser, which is what now drops their EXIF and GPS data; the bytes
+ * that arrive are stored as they are. Verification documents stay in the private bucket and are
+ * reached only through short-lived presigned URLs, so an image whose payload is not what its
+ * signature claims is never served to the public.
  */
 
 export class DocumentRejectedError extends Error {
@@ -31,13 +35,6 @@ export async function cleanDocument(raw: Buffer): Promise<CleanDocument> {
     if (!raw.subarray(Math.max(0, raw.length - 1024)).toString("latin1").includes("%%EOF")) {
       throw new DocumentRejectedError(DOCUMENT_REJECT_MESSAGES.unreadable);
     }
-    return { body: raw, contentType: type };
   }
-  try {
-    const image = sharp(raw, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
-    const body = type === "image/png" ? await image.png().toBuffer() : await image.jpeg({ quality: 90 }).toBuffer();
-    return { body, contentType: type };
-  } catch {
-    throw new DocumentRejectedError(DOCUMENT_REJECT_MESSAGES.unreadable);
-  }
+  return { body: raw, contentType: type };
 }

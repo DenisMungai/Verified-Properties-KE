@@ -6,7 +6,13 @@ import { createDevDiskStore, createUploadToken, devObjectPath, isSafeDevKey, ver
 import { TooLargeError } from "./object-store";
 
 const secret = "a".repeat(40);
-const grant = { key: "uploads/u_owner/abc", contentType: "image/jpeg", contentLength: 1234, expiresAt: 2_000 };
+const grant = {
+  bucket: "private" as const,
+  key: "uploads/u_owner/abc",
+  contentType: "image/jpeg",
+  contentLength: 1234,
+  expiresAt: 2_000,
+};
 
 describe("dev upload tokens", () => {
   it("round-trip before expiry", () => {
@@ -61,10 +67,35 @@ describe("dev disk store", () => {
     expect(await store.get("listings/a/b-480.webp", 100)).toBeNull();
   });
 
-  it("signs uploads to the private bucket only", async () => {
+  it("signs uploads for the bucket that issued them", async () => {
     const url = await createDevDiskStore("private", secret, root).presignPut("uploads/u/x", "image/png", 10, 300);
     const token = decodeURIComponent(new URL(url, "http://localhost").searchParams.get("t") ?? "");
-    expect(verifyUploadToken(token, secret)).toMatchObject({ key: "uploads/u/x", contentType: "image/png", contentLength: 10 });
-    await expect(createDevDiskStore("public", secret, root).presignPut("uploads/u/x", "image/png", 10, 300)).rejects.toThrow();
+    expect(verifyUploadToken(token, secret)).toMatchObject({
+      bucket: "private",
+      key: "uploads/u/x",
+      contentType: "image/png",
+      contentLength: 10,
+    });
+
+    // Photo and avatar variants are PUT straight to their final public keys (prompt
+    // `free-tier-hosting` decision 2), so the public bucket signs uploads too.
+    const publicUrl = await createDevDiskStore("public", secret, root).presignPut(
+      "listings/a/b-480.webp",
+      "image/webp",
+      10,
+      300,
+    );
+    const publicToken = decodeURIComponent(new URL(publicUrl, "http://localhost").searchParams.get("t") ?? "");
+    expect(verifyUploadToken(publicToken, secret)).toMatchObject({ bucket: "public", key: "listings/a/b-480.webp" });
+  });
+
+  it("reports size and the webp content type without reading the body, and ranges the first bytes", async () => {
+    const store = createDevDiskStore("public", secret, root);
+    await store.put("listings/a/b-480.webp", Buffer.from("RIFF....WEBP"), "image/webp");
+    expect(await store.head("listings/a/b-480.webp")).toEqual({ size: 12, contentType: "image/webp" });
+    expect(await store.head("listings/a/missing-480.webp")).toBeNull();
+    expect((await store.getRange("listings/a/b-480.webp", 4))?.toString()).toBe("RIFF");
+    expect((await store.getRange("listings/a/b-480.webp", 100))?.length).toBe(12);
+    expect(await store.getRange("listings/a/missing-480.webp", 4)).toBeNull();
   });
 });

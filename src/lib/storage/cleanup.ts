@@ -14,8 +14,10 @@ export interface SweepResult {
 
 /**
  * Deletes storage nobody references (plan §9 "cleanup of orphaned uploads"):
- * - temporary uploads older than 24 hours (finalize never ran)
- * - public variants older than 24 hours whose photo row is gone (a failed delete or insert)
+ * - temporary uploads older than 24 hours (finalize never ran); since prompt `free-tier-hosting`
+ *   only verification documents use them
+ * - public variants older than 24 hours whose photo row is gone: a failed delete or insert, or the
+ *   one or two variants a half-finished browser upload left behind
  * - avatar variants older than 24 hours that no lister profile points at (prompt lister-avatars)
  * - verification documents older than 24 hours with no document row (prompt S12 decision 6)
  * S9 calls this from a QStash job. `referencedBaseKeys` / `referencedAvatarKeys` return which base

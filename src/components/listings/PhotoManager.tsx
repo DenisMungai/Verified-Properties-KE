@@ -15,7 +15,8 @@ import { FormAlert } from "@/components/forms/FormAlert";
 import { Badge, Button, Field, IconButton, Input, buttonClasses } from "@/components/ui";
 import type { ActionState, ClientActionResult } from "@/lib/action-state";
 import { cn } from "@/lib/cn";
-import { putFile } from "@/lib/storage/put-file";
+import { EncodeError, encodePhoto } from "@/lib/storage/encode-image";
+import { putVariants } from "@/lib/storage/put-file";
 import {
   IMAGE_MIME_TYPES,
   MAX_PHOTOS_PER_LISTING,
@@ -24,6 +25,7 @@ import {
   MIN_PHOTO_WIDTH,
   PHOTO_ALT_MAX,
   PHOTO_ALT_MIN,
+  REJECT_MESSAGES,
   isImageMime,
 } from "@/lib/storage/limits";
 import { ListingImage } from "./ListingImage";
@@ -35,7 +37,7 @@ export interface ManagedPhoto {
   isCover: boolean;
 }
 
-type StagedState = "ready" | "waiting" | "uploading" | "processing" | "failed" | "invalid";
+type StagedState = "ready" | "waiting" | "preparing" | "uploading" | "processing" | "failed" | "invalid";
 
 interface Staged {
   key: string;
@@ -110,7 +112,8 @@ function AltSuggestions({
 }
 
 const altReady = (alt: string) => alt.trim().length >= PHOTO_ALT_MIN;
-const isActive = (state: StagedState) => state === "waiting" || state === "uploading" || state === "processing";
+const isActive = (state: StagedState) =>
+  state === "waiting" || state === "preparing" || state === "uploading" || state === "processing";
 
 function stateText(item: Staged): string {
   switch (item.state) {
@@ -119,6 +122,8 @@ function stateText(item: Staged): string {
       return item.alt.trim() ? "Not uploaded yet: the description is too short" : "Not uploaded yet: add a description";
     case "waiting":
       return "Waiting";
+    case "preparing":
+      return "Preparing";
     case "uploading":
       return `Uploading ${item.progress}%`;
     case "processing":
@@ -130,9 +135,11 @@ function stateText(item: Staged): string {
 }
 
 /**
- * Photos step (prompt S4): stage files with required descriptions, upload them straight to
- * storage (two at a time), then manage order, cover, descriptions and deletion. Every change is
- * re-checked on the server; this component only drives the flow.
+ * Photos step (prompt S4; browser encoding from prompt `free-tier-hosting`): stage files with
+ * required descriptions, resize and encode each one to the three stored WebP variants here in the
+ * browser, upload them straight to storage (two photos at a time), then manage order, cover,
+ * descriptions and deletion. Every change is re-checked on the server; this component only drives
+ * the flow.
  */
 export function PhotoManager({
   listingId,
@@ -224,19 +231,42 @@ export function PhotoManager({
   }
 
   async function uploadOne(item: Staged): Promise<boolean> {
-    patch(item.key, { state: "uploading", progress: 0, error: undefined });
-    const request = await requestPhotoUploadAction({ listingId, contentType: item.file.type, size: item.file.size });
+    patch(item.key, { state: "preparing", progress: 0, error: undefined });
+    let encoded;
+    try {
+      encoded = await encodePhoto(item.file);
+    } catch (error) {
+      // An old browser that can't produce WebP stops here with words to act on, rather than
+      // uploading something the server would refuse (decision 7).
+      patch(item.key, { state: "failed", error: error instanceof EncodeError ? error.userMessage : REJECT_MESSAGES.unreadable });
+      return false;
+    }
+
+    patch(item.key, { state: "uploading" });
+    const request = await requestPhotoUploadAction({
+      listingId,
+      variants: encoded.variants.map((variant) => ({ width: variant.width, size: variant.blob.size })),
+    });
     if (!request.ok) {
       patch(item.key, { state: "failed", error: request.error });
       return false;
     }
-    const sent = await putFile(request.uploadUrl, item.file, (progress) => patch(item.key, { progress }));
+
+    const uploads = request.uploads.map((upload) => ({
+      url: upload.url,
+      blob: encoded.variants.find((variant) => variant.width === upload.width)?.blob,
+    }));
+    if (uploads.some((upload) => !upload.blob)) {
+      patch(item.key, { state: "failed", error: REJECT_MESSAGES.incomplete });
+      return false;
+    }
+    const sent = await putVariants(uploads as { url: string; blob: Blob }[], (progress) => patch(item.key, { progress }));
     if (!sent) {
       patch(item.key, { state: "failed", error: "The upload didn't finish. Check your connection and retry." });
       return false;
     }
     patch(item.key, { state: "processing", progress: 100 });
-    const done = await finalizePhotoUploadAction({ listingId, uploadKey: request.uploadKey, altText: item.alt });
+    const done = await finalizePhotoUploadAction({ listingId, baseKey: request.baseKey, altText: item.alt });
     if (!done.ok) {
       patch(item.key, { state: "failed", error: done.error });
       return false;

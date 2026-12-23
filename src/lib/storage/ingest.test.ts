@@ -1,111 +1,174 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { createMemoryStore } from "@/test/memory-store";
-import { REJECT_MESSAGES } from "./image-processing";
-import { deleteAvatarObjects, deleteImageObjects, ingestAvatarUpload, ingestUpload, UploadError } from "./ingest";
-import { avatarVariantKeys, newAvatarUploadKey, newUploadKey, variantKeys } from "./keys";
+import { processAvatar, processImage } from "./image-processing";
+import {
+  deleteAvatarObjects,
+  deleteImageObjects,
+  finalizeAvatarVariants,
+  finalizePhotoVariants,
+  UploadError,
+} from "./ingest";
+import { avatarVariantKeys, newAvatarBaseKey, newImageBaseKey, variantKeys } from "./keys";
+import { MAX_VARIANT_BYTES, REJECT_MESSAGES, variantSuffix } from "./limits";
+
+/**
+ * Finalize validates objects the browser uploaded straight to their final keys (prompt
+ * `free-tier-hosting` decisions 2–4). The variants here are produced with sharp, which is the same
+ * shape the browser encoder writes — so these tests also pin that the kept server-side fallback
+ * produces variants the validator accepts.
+ */
 
 const listingId = "6e3207db-4285-46de-bc83-152f69563115";
+const otherListingId = "11111111-2222-4333-8444-555555555555";
 
-async function setup(body: Buffer) {
-  const privateStore = createMemoryStore();
-  const publicStore = createMemoryStore();
-  const uploadKey = newUploadKey("u_owner", listingId);
-  await privateStore.put(uploadKey, body, "image/jpeg");
-  return { privateStore, publicStore, uploadKey };
-}
-
-const photo = () =>
-  sharp({ create: { width: 1200, height: 900, channels: 3, background: "#14833B" } })
+const photo = (width = 1200, height = 900) =>
+  sharp({ create: { width, height, channels: 3, background: "#14833B" } })
     .jpeg()
     .toBuffer();
 
-describe("ingestUpload", () => {
-  it("writes three public WebP variants and deletes the temporary upload", async () => {
-    const { privateStore, publicStore, uploadKey } = await setup(await photo());
-    const result = await ingestUpload({ privateStore, publicStore, userId: "u_owner", listingId, uploadKey });
+async function storedPhoto(width?: number, height?: number) {
+  const publicStore = createMemoryStore();
+  const baseKey = newImageBaseKey(listingId);
+  const processed = await processImage(await photo(width, height));
+  for (const variant of processed.variants) {
+    await publicStore.put(`${baseKey}${variantSuffix(variant.width)}`, variant.body, "image/webp");
+  }
+  return { publicStore, baseKey };
+}
 
-    expect(result).toMatchObject({ width: 1200, height: 900 });
-    expect([...publicStore.objects.keys()].sort()).toEqual(variantKeys(result.baseKey).sort());
-    for (const object of publicStore.objects.values()) expect(object.contentType).toBe("image/webp");
-    expect(privateStore.objects.size).toBe(0);
+describe("finalizePhotoVariants", () => {
+  it("accepts the stored variants and reports the largest one's size", async () => {
+    const { publicStore, baseKey } = await storedPhoto();
+    const result = await finalizePhotoVariants({ publicStore, listingId, baseKey });
+
+    expect(result).toEqual({ baseKey, width: 1200, height: 900 });
+    expect([...publicStore.objects.keys()].sort()).toEqual(variantKeys(baseKey).sort());
   });
 
-  it("still deletes the temporary upload when the file is rejected", async () => {
-    const { privateStore, publicStore, uploadKey } = await setup(Buffer.from("text renamed to photo.jpg"));
-    await expect(
-      ingestUpload({ privateStore, publicStore, userId: "u_owner", listingId, uploadKey }),
-    ).rejects.toEqual(new UploadError(REJECT_MESSAGES.type));
-    expect(privateStore.objects.size).toBe(0);
+  it("refuses a base key for another listing and leaves its objects alone", async () => {
+    const { publicStore, baseKey } = await storedPhoto();
+    await expect(finalizePhotoVariants({ publicStore, listingId: otherListingId, baseKey })).rejects.toBeInstanceOf(
+      UploadError,
+    );
+    expect(publicStore.objects.size).toBe(3);
+  });
+
+  it("refuses a missing variant and deletes the ones that did land", async () => {
+    const { publicStore, baseKey } = await storedPhoto();
+    await publicStore.delete([`${baseKey}${variantSuffix(960)}`]);
+
+    await expect(finalizePhotoVariants({ publicStore, listingId, baseKey })).rejects.toEqual(
+      new UploadError(REJECT_MESSAGES.incomplete),
+    );
     expect(publicStore.objects.size).toBe(0);
   });
 
-  it("refuses another user's upload key and leaves it untouched", async () => {
-    const { privateStore, publicStore, uploadKey } = await setup(await photo());
+  it("refuses a wrong content type, an oversized object and a body that is not WebP", async () => {
+    const wrongType = await storedPhoto();
+    const key = `${wrongType.baseKey}${variantSuffix(480)}`;
+    await wrongType.publicStore.put(key, wrongType.publicStore.objects.get(key)!.body, "text/html");
     await expect(
-      ingestUpload({ privateStore, publicStore, userId: "u_stranger", listingId, uploadKey }),
-    ).rejects.toBeInstanceOf(UploadError);
-    expect(privateStore.objects.has(uploadKey)).toBe(true);
+      finalizePhotoVariants({ publicStore: wrongType.publicStore, listingId, baseKey: wrongType.baseKey }),
+    ).rejects.toEqual(new UploadError(REJECT_MESSAGES.incomplete));
+    expect(wrongType.publicStore.objects.size).toBe(0);
+
+    const oversized = await storedPhoto();
+    await oversized.publicStore.put(
+      `${oversized.baseKey}${variantSuffix(480)}`,
+      Buffer.alloc(MAX_VARIANT_BYTES + 1),
+      "image/webp",
+    );
+    await expect(
+      finalizePhotoVariants({ publicStore: oversized.publicStore, listingId, baseKey: oversized.baseKey }),
+    ).rejects.toEqual(new UploadError(REJECT_MESSAGES.incomplete));
+    expect(oversized.publicStore.objects.size).toBe(0);
+
+    const notWebp = await storedPhoto();
+    await notWebp.publicStore.put(
+      `${notWebp.baseKey}${variantSuffix(480)}`,
+      Buffer.from("<html>not an image at all</html>"),
+      "image/webp",
+    );
+    await expect(
+      finalizePhotoVariants({ publicStore: notWebp.publicStore, listingId, baseKey: notWebp.baseKey }),
+    ).rejects.toEqual(new UploadError(REJECT_MESSAGES.unreadable));
+    expect(notWebp.publicStore.objects.size).toBe(0);
+  });
+
+  it("refuses a photo whose largest variant is under the minimum size", async () => {
+    const publicStore = createMemoryStore();
+    const baseKey = newImageBaseKey(listingId);
+    const small = await sharp({ create: { width: 300, height: 200, channels: 3, background: "#14833B" } })
+      .webp()
+      .toBuffer();
+    for (const key of variantKeys(baseKey)) await publicStore.put(key, small, "image/webp");
+
+    await expect(finalizePhotoVariants({ publicStore, listingId, baseKey })).rejects.toEqual(
+      new UploadError(REJECT_MESSAGES.dimensions),
+    );
     expect(publicStore.objects.size).toBe(0);
   });
 
-  it("reports a missing or oversized upload in plain words", async () => {
-    const { privateStore, publicStore } = await setup(await photo());
-    const missing = newUploadKey("u_owner", listingId);
-    await expect(
-      ingestUpload({ privateStore, publicStore, userId: "u_owner", listingId, uploadKey: missing }),
-    ).rejects.toThrow("We did not receive that photo");
+  it("refuses a variant larger than the width it was signed for", async () => {
+    const { publicStore, baseKey } = await storedPhoto();
+    const big = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "#14833B" } })
+      .webp()
+      .toBuffer();
+    await publicStore.put(`${baseKey}${variantSuffix(480)}`, big, "image/webp");
 
-    const big = await setup(Buffer.alloc(8 * 1024 * 1024 + 1));
-    await expect(
-      ingestUpload({ ...big, userId: "u_owner", listingId }),
-    ).rejects.toEqual(new UploadError(REJECT_MESSAGES.size));
-    expect(big.privateStore.objects.size).toBe(0);
+    await expect(finalizePhotoVariants({ publicStore, listingId, baseKey })).rejects.toEqual(
+      new UploadError(REJECT_MESSAGES.incomplete),
+    );
+    expect(publicStore.objects.size).toBe(0);
   });
 
   it("deleteImageObjects removes every variant", async () => {
-    const { privateStore, publicStore, uploadKey } = await setup(await photo());
-    const { baseKey } = await ingestUpload({ privateStore, publicStore, userId: "u_owner", listingId, uploadKey });
+    const { publicStore, baseKey } = await storedPhoto();
     await deleteImageObjects(publicStore, baseKey);
     expect(publicStore.objects.size).toBe(0);
   });
 });
 
-describe("ingestAvatarUpload", () => {
-  async function avatarSetup(body: Buffer, owner = "u_owner") {
-    const privateStore = createMemoryStore();
+describe("finalizeAvatarVariants", () => {
+  async function storedAvatar(owner = "u_owner") {
     const publicStore = createMemoryStore();
-    const uploadKey = newAvatarUploadKey(owner);
-    await privateStore.put(uploadKey, body, "image/jpeg");
-    return { privateStore, publicStore, uploadKey };
+    const baseKey = newAvatarBaseKey(owner);
+    for (const variant of await processAvatar(await photo())) {
+      await publicStore.put(`${baseKey}${variantSuffix(variant.size)}`, variant.body, "image/webp");
+    }
+    return { publicStore, baseKey };
   }
 
-  it("writes the square variants under the user's avatars and deletes the upload", async () => {
-    const { privateStore, publicStore, uploadKey } = await avatarSetup(await photo());
-    const baseKey = await ingestAvatarUpload({ privateStore, publicStore, userId: "u_owner", uploadKey });
-    expect(baseKey).toMatch(/^avatars\/u_owner\//);
+  it("accepts both squares under the owner's own prefix", async () => {
+    const { publicStore, baseKey } = await storedAvatar();
+    await expect(finalizeAvatarVariants({ publicStore, userId: "u_owner", baseKey })).resolves.toBe(baseKey);
     expect([...publicStore.objects.keys()].sort()).toEqual(avatarVariantKeys(baseKey).sort());
-    expect(privateStore.objects.size).toBe(0);
+
     await deleteAvatarObjects(publicStore, baseKey);
     expect(publicStore.objects.size).toBe(0);
   });
 
-  it("refuses another user's key and listing upload keys", async () => {
-    const { privateStore, publicStore, uploadKey } = await avatarSetup(await photo());
-    await expect(ingestAvatarUpload({ privateStore, publicStore, userId: "u_stranger", uploadKey })).rejects.toBeInstanceOf(UploadError);
-    const listingKey = newUploadKey("u_owner", listingId);
-    await expect(ingestAvatarUpload({ privateStore, publicStore, userId: "u_owner", uploadKey: listingKey })).rejects.toBeInstanceOf(UploadError);
-    expect(privateStore.objects.has(uploadKey)).toBe(true);
-    expect(publicStore.objects.size).toBe(0);
+  it("refuses another owner's base key and a listing base key, leaving the objects alone", async () => {
+    const { publicStore, baseKey } = await storedAvatar();
+    await expect(finalizeAvatarVariants({ publicStore, userId: "u_stranger", baseKey })).rejects.toBeInstanceOf(UploadError);
+    await expect(
+      finalizeAvatarVariants({ publicStore, userId: "u_owner", baseKey: newImageBaseKey(listingId) }),
+    ).rejects.toBeInstanceOf(UploadError);
+    expect(publicStore.objects.size).toBe(2);
   });
 
-  it("deletes the upload when the image is too small", async () => {
-    const small = await sharp({ create: { width: 120, height: 120, channels: 3, background: "#14833B" } }).png().toBuffer();
-    const { privateStore, publicStore, uploadKey } = await avatarSetup(small);
-    await expect(ingestAvatarUpload({ privateStore, publicStore, userId: "u_owner", uploadKey })).rejects.toEqual(
+  it("refuses a stored square under the minimum side and deletes both variants", async () => {
+    const publicStore = createMemoryStore();
+    const baseKey = newAvatarBaseKey("u_owner");
+    const tiny = await sharp({ create: { width: 100, height: 100, channels: 3, background: "#14833B" } })
+      .webp()
+      .toBuffer();
+    for (const key of avatarVariantKeys(baseKey)) await publicStore.put(key, tiny, "image/webp");
+
+    await expect(finalizeAvatarVariants({ publicStore, userId: "u_owner", baseKey })).rejects.toEqual(
       new UploadError(REJECT_MESSAGES.avatarDimensions),
     );
-    expect(privateStore.objects.size).toBe(0);
     expect(publicStore.objects.size).toBe(0);
   });
 });

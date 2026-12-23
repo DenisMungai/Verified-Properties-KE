@@ -1,3 +1,7 @@
+import { IMMUTABLE_CACHE } from "./limits";
+
+export { IMMUTABLE_CACHE };
+
 /**
  * The object storage the app needs. An S3-compatible store (Neon Object Storage) implements it
  * when configured, a local-disk store in development without it, and an in-memory store in tests.
@@ -7,9 +11,26 @@ export interface StoredObject {
   lastModified: Date;
 }
 
+/** What `head` reports about one stored object: never its bytes. */
+export interface ObjectHead {
+  size: number;
+  /** Null when the store kept none; S3-compatible stores always return what was signed. */
+  contentType: string | null;
+}
+
 export interface ObjectStore {
-  /** A URL the browser can PUT one object to. Key, content type and length are all fixed. */
-  presignPut(key: string, contentType: string, contentLength: number, expiresInSeconds: number): Promise<string>;
+  /**
+   * A URL the browser can PUT one object to. Key, content type and length are all fixed, and so is
+   * `cacheControl` when given: the browser must send it as a header, so a public variant carries
+   * `IMMUTABLE_CACHE` even though the server never touches its bytes.
+   */
+  presignPut(
+    key: string,
+    contentType: string,
+    contentLength: number,
+    expiresInSeconds: number,
+    cacheControl?: string,
+  ): Promise<string>;
   /**
    * A short-lived URL to read one private object (S12: admins viewing verification documents).
    * Served inline with the stored content type, never cached.
@@ -17,13 +38,18 @@ export interface ObjectStore {
   presignGet(key: string, expiresInSeconds: number): Promise<string>;
   /** Null when the object is missing; throws TooLargeError once it passes `maxBytes`. */
   get(key: string, maxBytes: number): Promise<Buffer | null>;
+  /**
+   * Size and content type of one object without reading it, or null when it is missing. Used to
+   * validate variants the browser uploaded straight to their final keys, which is why nothing here
+   * decodes (prompt `free-tier-hosting` decision 4).
+   */
+  head(key: string): Promise<ObjectHead | null>;
+  /** The first `length` bytes of an object, or null when it is missing. Fewer if it is shorter. */
+  getRange(key: string, length: number): Promise<Buffer | null>;
   put(key: string, body: Buffer, contentType: string, cacheControl?: string): Promise<void>;
   delete(keys: string[]): Promise<void>;
   list(prefix: string): Promise<StoredObject[]>;
 }
-
-/** Public listing images never change under a key, so they can be cached for a year. */
-export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 
 export class TooLargeError extends Error {
   constructor() {

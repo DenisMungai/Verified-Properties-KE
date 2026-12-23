@@ -2,6 +2,7 @@ import "server-only";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -35,12 +36,22 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
   });
 
   return {
-    presignPut: (key, contentType, contentLength, expiresIn) =>
+    presignPut: (key, contentType, contentLength, expiresIn, cacheControl) =>
       getSignedUrl(
         client,
-        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: contentLength }),
-        // Sign the type and length too, so the browser must send exactly what was approved.
-        { expiresIn, signableHeaders: new Set(["content-type", "content-length"]) },
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ContentType: contentType,
+          ContentLength: contentLength,
+          ...(cacheControl ? { CacheControl: cacheControl } : {}),
+        }),
+        // Sign the type and length too, so the browser must send exactly what was approved. A signed
+        // cache-control must be sent as a header as well, or the signature will not match.
+        {
+          expiresIn,
+          signableHeaders: new Set(["content-type", "content-length", ...(cacheControl ? ["cache-control"] : [])]),
+        },
       ),
 
     presignGet: (key, expiresIn) =>
@@ -65,6 +76,31 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
       }
       if ((res.ContentLength ?? 0) > maxBytes) throw new TooLargeError();
       return readCapped(res.Body as AsyncIterable<Uint8Array>, maxBytes);
+    },
+
+    async head(key) {
+      try {
+        const res = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return { size: res.ContentLength ?? 0, contentType: res.ContentType ?? null };
+      } catch (error) {
+        const name = (error as { name?: string }).name;
+        if (name === "NotFound" || name === "NoSuchKey") return null;
+        throw error;
+      }
+    },
+
+    async getRange(key, length) {
+      try {
+        const res = await client.send(
+          new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${Math.max(0, length - 1)}` }),
+        );
+        return await readCapped(res.Body as AsyncIterable<Uint8Array>, length);
+      } catch (error) {
+        const name = (error as { name?: string }).name;
+        // A store that refuses the range header answers InvalidRange for an object shorter than it.
+        if (name === "NoSuchKey" || name === "NotFound" || name === "InvalidRange") return null;
+        throw error;
+      }
     },
 
     async put(key, body, contentType, cacheControl) {

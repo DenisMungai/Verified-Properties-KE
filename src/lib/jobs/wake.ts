@@ -8,9 +8,11 @@ import type { JobName } from "./types";
 /**
  * Wake gate for the polling jobs (prompt `jobs-redis-wake-gate`).
  *
- * `notifications` fires every 5 minutes and `payment-checks` every 15, and `runJob` writes a
+ * `notifications` fired every 5 minutes and `payment-checks` every 15, and `runJob` writes a
  * `job_runs` row on every run, so Postgres never got the 5 clear minutes Neon's scale to zero
- * needs: the compute ran 99.7% of December and used 97.4 of the Free plan's 100 CU-hours.
+ * needs: the compute ran 99.7% of December and used 110.2 of the Free plan's 100 CU-hours per
+ * project. Prompt `free-tier-hosting` widened the crons to every 15 and 30 minutes on top of this
+ * gate; the two work together, and neither alone is enough.
  *
  * Producers record *when* work becomes due (a message is alertable after `ALERT_DELAY_MIN`, a
  * failed delivery after its backoff, a payment once its settle threshold passes) and the gate lets

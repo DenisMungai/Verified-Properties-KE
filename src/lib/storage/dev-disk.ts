@@ -1,13 +1,19 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { TooLargeError, type ObjectStore, type StoredObject } from "./object-store";
 
 /**
- * Development-only object store on the local disk (prompt S4 decision 2), used when R2 is not
- * configured. Its "presigned URL" is a dev route carrying an HMAC token, so the browser code is
- * the same as with R2. It is never selected in production.
+ * Development-only object store on the local disk (prompt S4 decision 2), used when object storage
+ * is not configured. Its "presigned URL" is a dev route carrying an HMAC token, so the browser code
+ * is the same as with S3. It is never selected in production.
+ *
+ * It keeps no object metadata, so `head` reports the content type the key's extension implies —
+ * which is exact for the `.webp` variants finalize validates, because the dev upload route refuses
+ * any body whose Content-Type is not the one signed into its token. Reproducing a *stored* object
+ * with the wrong content type is therefore a unit-test case against the in-memory store, not
+ * something the dev store can be made to hold.
  */
 
 export type DevBucket = "public" | "private";
@@ -36,7 +42,10 @@ export function devObjectPath(root: string, bucket: DevBucket, key: string): str
 /* ------------------------------- upload tokens ------------------------------- */
 
 export interface UploadGrant {
+  bucket: DevBucket;
   key: string;
+  /** Present for public variants; the dev route stores it, as the real store would. */
+  cacheControl?: string;
   contentType: string;
   contentLength: number;
   expiresAt: number;
@@ -65,6 +74,8 @@ export function verifyUploadToken(token: string, secret: string, now = Date.now(
     return null;
   }
   if (
+    (grant.bucket !== "public" && grant.bucket !== "private") ||
+    (grant.cacheControl !== undefined && typeof grant.cacheControl !== "string") ||
     typeof grant.key !== "string" ||
     typeof grant.contentType !== "string" ||
     !Number.isInteger(grant.contentLength) ||
@@ -124,10 +135,9 @@ async function walk(dir: string): Promise<string[]> {
 export function createDevDiskStore(bucket: DevBucket, secret: string, root = DEV_STORAGE_ROOT): ObjectStore {
   const bucketRoot = path.resolve(root, bucket);
   return {
-    async presignPut(key, contentType, contentLength, expiresIn) {
-      if (bucket !== "private") throw new Error("Dev uploads go to the private bucket only");
+    async presignPut(key, contentType, contentLength, expiresIn, cacheControl) {
       const token = createUploadToken(
-        { key, contentType, contentLength, expiresAt: Date.now() + expiresIn * 1000 },
+        { bucket, key, contentType, contentLength, cacheControl, expiresAt: Date.now() + expiresIn * 1000 },
         secret,
       );
       return `${DEV_UPLOAD_PATH}?t=${encodeURIComponent(token)}`;
@@ -149,6 +159,33 @@ export function createDevDiskStore(bucket: DevBucket, secret: string, root = DEV
       }
       if (info.size > maxBytes) throw new TooLargeError();
       return readFile(file);
+    },
+
+    async head(key) {
+      let info;
+      try {
+        info = await stat(devObjectPath(root, bucket, key));
+      } catch {
+        return null;
+      }
+      return { size: info.size, contentType: key.endsWith(".webp") ? "image/webp" : "application/octet-stream" };
+    },
+
+    async getRange(key, length) {
+      const file = devObjectPath(root, bucket, key);
+      let handle;
+      try {
+        handle = await open(file, "r");
+      } catch {
+        return null;
+      }
+      try {
+        const buffer = Buffer.alloc(length);
+        const { bytesRead } = await handle.read(buffer, 0, length, 0);
+        return buffer.subarray(0, bytesRead);
+      } finally {
+        await handle.close();
+      }
     },
 
     async put(key, body) {
