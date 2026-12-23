@@ -9,6 +9,14 @@ Cloudflare Worker `verified-properties-ke`. Database: Neon project `falling-sky-
 
 ## Hosting: one Cloudflare origin
 
+**Adapter: vinext, not OpenNext.** Two Cloudflare adapters were tried. `main` carried
+`@opennextjs/cloudflare` 1.21.2 with `open-next.config.ts` and `wrangler.jsonc` (2026-12-20); the
+vinext build that replaced it (2026-12-22) is the one actually deployed and smoke-tested, the one
+`cloudflare.config.ts`, `npm run build:vinext` and `npx vinext check` describe, and the one this
+runbook documents. The OpenNext files and dependencies were removed when the two lines were merged
+on 2026-12-23. Do not add them back alongside vinext: two adapters building the same app from the
+same `next.config.ts` will disagree about caching and routing.
+
 Owner decision 2026-12-23: run production entirely on free tiers that permit commercial use, at
 $0/month. Workers Paid ($5/mo) was offered and declined. The Cloudflare build is configured locally
 and the Worker is deployed, but production still answers from Vercel: the Worker has no custom
@@ -308,11 +316,20 @@ the production database during hosting setup.
 
 | What | Tool | Checks | Alerts to |
 | --- | --- | --- | --- |
-| Site and database up | UptimeRobot, every 5 min | `GET /api/health` → `200 {"status":"ok"}`; `503 {"status":"down"}` when the database doesn't answer within 3 s | the owner's email, set in UptimeRobot |
-| Jobs and payment callbacks | UptimeRobot, every 5 min | `GET /api/health/ops/<OPS_HEALTH_TOKEN>` → `200` when every check passes, `503` naming the failing checks | the owner's email, set in UptimeRobot |
+| Site up | UptimeRobot, every 5 min | `GET /api/health` → `200 {"status":"ok"}` when the site answers. It never queries the database (see the note below) | the owner's email, set in UptimeRobot |
+| Database, jobs and payment callbacks | UptimeRobot, every 60 min | `GET /api/health/ops/<OPS_HEALTH_TOKEN>` → `200` when every check passes, `503` naming the failing checks | the owner's email, set in UptimeRobot |
 | Server and browser errors | Sentry (free plan) | New issues from `onRequestError`, the browser SDK and `global-error.tsx` | the owner's email, Sentry's "notify on new issues" rule |
 
 The alert address lives only in UptimeRobot and Sentry settings, never in the repo.
+
+**Monitors and Neon's compute.** Neon scales the compute to zero only after 5 minutes with no
+queries, and the Free plan allows 100 CU-hours a month per project (about 400 hours at 0.25 CU).
+Anything that queries Postgres every 5 minutes keeps it awake all month and uses the allowance up.
+So `/api/health` doesn't touch the database, and the polling jobs go through the Redis wake gate
+(`src/lib/jobs/wake.ts`). The ops monitor does read the database (that's how it checks jobs and
+callbacks); at a 5-minute interval it alone keeps the compute awake, so run it every 60 minutes
+unless you're on a paid Neon plan. "Free-tier ceilings" above has the current figures and the
+expected active hours a month.
 
 **The ops checks** (`src/lib/monitoring/rules.ts`):
 
@@ -323,9 +340,11 @@ The alert address lives only in UptimeRobot and Sentry settings, never in the re
 | `jobs_failing` | A job's latest run has status `failed`. The body lists `failingJobs`. |
 | `payment_callbacks` | Of the STK pushes recorded between 2 hours and 15 minutes ago, at least 2, **and** at least half, have no `stk_callback` event. Fewer than 2 pushes always passes: no traffic is not an outage. |
 
-Job intervals (`src/lib/jobs/schedules.ts`): `notifications` 5 min, `payment-checks` 15 min,
-`grace-expiry` and `plan-changes` hourly, the other five daily. So `notifications` is overdue after
-10 minutes without a finished run, and a daily job after 48 hours.
+Job intervals for this check are `JOB_INTERVAL_MS` (`src/lib/jobs/schedules.ts`), which is **not**
+the cron for the two gated jobs: `notifications` and `payment-checks` fire every 15 and 30 minutes
+but write no run when the wake gate declines the tick, so they count as hourly (`WAKE_FLOOR_MIN`).
+With `grace-expiry` and `plan-changes` also hourly, every job but the five daily ones is overdue
+after 2 hours without a finished run; a daily job after 48.
 
 **Pause alerts** (planned maintenance, a known outage you are already handling): UptimeRobot →
 the monitor → **Pause**; resume afterwards. In Sentry, **Ignore** or **Mute** the issue
@@ -343,9 +362,10 @@ Start every incident by writing down the time the alert arrived. Fill in an inci
 1. Open the site. If Vercel shows its own error page, check [vercel-status.com](https://www.vercel-status.com)
    and Vercel → Project → Deployments: is the latest deployment **Ready**?
 2. A deploy just went out → **roll back** (section 3) first, then investigate.
-3. Otherwise the database: Neon console → project → `production` branch → **Monitoring**. Is the
-   compute active? Check [neonstatus.com](https://neonstatus.com). A suspended compute wakes on
-   the next query; a Neon incident means waiting.
+3. `/api/health` doesn't query the database, so a database outage shows on the ops monitor
+   (`database: fail`), not here. For that: Neon console → project → `production` branch →
+   **Monitoring**. Is the compute active? Check [neonstatus.com](https://neonstatus.com). A
+   suspended compute wakes on the next query; a Neon incident means waiting.
 4. Vercel → Project → Logs, filter `/api/health`, for the error *name* (bodies never carry it).
 5. If `DATABASE_URL` was rotated or changed, confirm the Vercel value matches the Neon
    connection string for `production` (pooled), then redeploy from Git (not "Redeploy", which

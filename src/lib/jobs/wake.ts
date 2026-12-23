@@ -1,6 +1,5 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
-import { getServerEnv } from "@/lib/env";
 import { errorName } from "@/lib/log";
 import { ALERT_DELAY_MIN, MINUTE_MS } from "@/lib/notifications/constants";
 import type { JobName } from "./types";
@@ -179,9 +178,12 @@ let gate: WakeGate | undefined;
  */
 export function getWakeGate(): WakeGate {
   if (gate) return gate;
-  const env = getServerEnv();
-  if (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
-    gate = createUpstashWakeGate(new Redis({ url: env.UPSTASH_REDIS_REST_URL, token: env.UPSTASH_REDIS_REST_TOKEN }));
+  // Read only the two Redis variables, not getServerEnv(): that validates the whole server config
+  // (DATABASE_URL included) and throws, which broke payment starts wherever it isn't set, CI tests included.
+  const url = process.env.UPSTASH_REDIS_REST_URL || undefined;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || undefined;
+  if (url && token) {
+    gate = createUpstashWakeGate(new Redis({ url, token }));
   } else {
     if (process.env.NODE_ENV === "production") console.warn("[jobs] no Redis: every scheduled run will query Postgres");
     gate = createMemoryWakeGate();

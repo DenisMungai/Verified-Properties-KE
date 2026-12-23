@@ -1,20 +1,17 @@
 import { connection } from "next/server";
-import { getDb } from "@/db";
-import { pingDatabase } from "@/db/queries/ops-health";
-import { withTimeout } from "@/lib/monitoring/timeout";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
- * Public uptime check (prompt S21 decision 2): the site and database are up. Returns only
- * `{ status }`: no version, region, timings or error text.
+ * Public uptime check (prompt S21 decision 2): the site answers. Returns only `{ status }`: no
+ * version, region, timings or error text.
+ *
+ * It does not touch the database. UptimeRobot calls it every 5 minutes, and a query that often
+ * never left Neon the 5 idle minutes it needs to scale to zero, so the compute ran all month and
+ * used up the Free plan's 100 CU-hours. The ops route (`/api/health/ops/<token>`) checks the
+ * database.
  */
 export async function GET(): Promise<Response> {
   await connection();
-  try {
-    await withTimeout(pingDatabase(getDb()), 3_000);
-    return Response.json({ status: "ok" }, { headers: NO_STORE });
-  } catch {
-    return Response.json({ status: "down" }, { status: 503, headers: NO_STORE });
-  }
+  return Response.json({ status: "ok" }, { headers: NO_STORE });
 }
