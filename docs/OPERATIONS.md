@@ -63,9 +63,10 @@ apex returns **503** with `database: fail` — the Neon allowance (section below
 **2027-01-01**. Public pages render from the Response Store, but sign-in, sign-up, publishing and
 payments fail, as they already did on Vercel. The owner chose to bind the domain on that
 understanding rather than wait. Still outstanding from "Required provider updates before cutover":
-the Resend sending domain (step 7, so mail cannot be sent at all yet) and Safaricom's registered
-C2B URLs (step 5). The production bucket CORS rule (step 3) and the QStash destinations (step 6)
-were **done 2026-12-24**. Until the QStash destinations move, the jobs run against Vercel,
+Safaricom's registered C2B URLs (step 5). The production bucket CORS rule (step 3) and the QStash
+destinations (step 6) were **done 2026-12-24**; the Resend sending domain (step 7) was **skipped by
+owner decision on 2026-12-24**, so mail cannot be sent at all — see that step for what that costs
+and when it starts costing it. Until the QStash destinations move, the jobs run against Vercel,
 which is harmless only because that deployment is still live.
 
 ### Next.js security upgrade, 2026-12-22
@@ -432,6 +433,36 @@ below is done as part of ordinary implementation work.
    project**: its one verified domain is `send.prettyflyliving.com`, which belongs to another
    project. A sending domain under `verifiedproperties.co.ke` has to be added and verified, and that
    means more records in the same zone — add them with the cutover records rather than after.
+
+   **Skipped by owner decision, 2026-12-24.** Not done, and deliberately so; this records what that
+   means rather than arguing with it.
+
+   No mail can be sent. `createTransport` (`src/lib/email/send.ts`) needs **both**
+   `RESEND_API_KEY` and `EMAIL_FROM`, and in production it refuses rather than falling back to the
+   console: `EMAIL_FROM` is empty in `.env`, so every send raises `EmailNotConfiguredError`, and
+   even once it is set Resend would reject a `verifiedproperties.co.ke` sender while the domain is
+   unverified. What that breaks:
+
+   - **Password reset and email change arrive never, silently.** `createAuth` delivers them
+     fire-and-forget (`src/lib/auth-config.ts`, deliberately, so response timing cannot reveal
+     whether an account exists), so the request still returns success and only the server log
+     records the failure. Sign-up itself is unaffected — the email-verification wall was removed
+     2026-11-15.
+   - **Renewal and verification reminders burn their retries and then stop.** `claimReminder`
+     re-claims a `failed` reminder only while `attempts < REMINDER_MAX_ATTEMPTS` (3,
+     `src/db/queries/jobs.ts`). `vpk-renewal-reminders` runs daily, so a due reminder exhausts all
+     three within about three days and is then permanently `failed` — fixing Resend later does
+     **not** re-send that window. A lister can therefore reach the end of the 3-day grace, and have
+     listings paused, with no warning.
+
+   **The cost is deferred, not current.** Both reminder jobs open Postgres before they reach the
+   email step, so while Neon is over quota they return 500 and burn no attempts. The real deadline
+   is the allowance reset on **2027-01-01**: from the first successful run after it, every due
+   reminder starts spending its three attempts against an unverified sender. Verify the domain
+   before then, not before the site is "live".
+
+   The Better Auth half of this step still stands and is unaffected by the skip: `baseURL` and
+   `trustedOrigins` come from `NEXT_PUBLIC_APP_URL`, which moved to the apex in step 2.
 
 ### Build, verify, cut over, and roll back
 
