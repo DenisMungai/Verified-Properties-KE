@@ -63,9 +63,9 @@ apex returns **503** with `database: fail` — the Neon allowance (section below
 **2027-01-01**. Public pages render from the Response Store, but sign-in, sign-up, publishing and
 payments fail, as they already did on Vercel. The owner chose to bind the domain on that
 understanding rather than wait. Still outstanding from "Required provider updates before cutover":
-the production bucket CORS rule (step 3), the Resend sending domain (step 7, so mail cannot be
-sent at all yet), the QStash destinations (step 6, still on the Vercel URL), and Safaricom's
-registered C2B URLs (step 5). Until the QStash destinations move, the jobs run against Vercel,
+the Resend sending domain (step 7, so mail cannot be sent at all yet), the QStash destinations
+(step 6, still on the Vercel URL), and Safaricom's registered C2B URLs (step 5). The production
+bucket CORS rule (step 3) was **done 2026-12-24**. Until the QStash destinations move, the jobs run against Vercel,
 which is harmless only because that deployment is still live.
 
 ### Next.js security upgrade, 2026-12-22
@@ -366,10 +366,35 @@ below is done as part of ordinary implementation work.
    `IMMUTABLE_CACHE`, and the browser must send it or the signature will not match. If uploads
    start failing with a 403 from the storage host, this rule is the first thing to check.
 
-   **State 2026-12-23**: done on the dev branch (`br-ancient-pine-b91b3kvl`). **Still to do on
-   production** (`br-mute-star-b92vpkso`) — its rule is `AllowedHeaders: ["content-type"]`, so
-   uploads there will fail until it is fixed. Neon's API has no CORS endpoint, so this can only be
-   done with that branch's storage credential; the existing one is `verifiedpropertieske-prod`.
+   **Done 2026-12-24 on both branches.** Dev (`br-ancient-pine-b91b3kvl`) was done 2026-12-23;
+   production (`br-mute-star-b92vpkso`) followed, with `--fix --origin https://verifiedproperties.co.ke`.
+   Both buckets now read `AllowedOrigins: [vercel app, localhost:3000, 127.0.0.1:3000, apex]`,
+   `AllowedMethods: ["PUT","GET","HEAD"]`, `MaxAgeSeconds: 3600`, with `AllowedHeaders`
+   `["content-type","cache-control"]` on `listing-photos` and `["content-type"]` on
+   `private-uploads`. Proved with a live preflight, not just the rule dump: `OPTIONS` on each
+   bucket with `Origin: https://verifiedproperties.co.ke` and `Access-Control-Request-Method: PUT`
+   returns **200** and echoes the apex plus exactly those headers, while an anonymous `GET` on
+   `private-uploads` still returns **403**.
+
+   Neon's API has no CORS endpoint, so this needs that branch's storage credential. Issuing a fresh
+   one from the Neon API is not required and was not done: the production pair is already on disk in
+   `.env` as `PROD_STORAGE_ACCESS_KEY_ID` / `PROD_STORAGE_SECRET_ACCESS_KEY` (prefixed so it cannot
+   shadow the dev `STORAGE_*` the app and tests use). Map them onto `STORAGE_*` for the one command:
+
+   ```
+   STORAGE_S3_ENDPOINT=https://br-mute-star-b92vpkso.storage.c-7.eu-central-1.aws.neon.tech \
+   STORAGE_S3_REGION=eu-central-1 STORAGE_PUBLIC_BUCKET=listing-photos \
+   STORAGE_PRIVATE_BUCKET=private-uploads \
+   STORAGE_ACCESS_KEY_ID=$PROD_STORAGE_ACCESS_KEY_ID \
+   STORAGE_SECRET_ACCESS_KEY=$PROD_STORAGE_SECRET_ACCESS_KEY \
+   node --import tsx scripts/storage-cors.ts --list
+   ```
+
+   `npm run storage:cors` also works — a variable set on the command line wins over the script's
+   `--env-file` flags (verified 2026-12-24) — but any `STORAGE_*` you leave out silently falls back
+   to the dev values in `.env.local`, so a partial set reads the prod endpoint with the dev key and
+   fails `AccessDenied`. Calling the script directly, as above, keeps all five explicit. The
+   credential in use is `verifiedpropertieske-prod`.
 4. Confirm the public bucket serves `X-Content-Type-Options: nosniff` and that objects keep the
    `image/webp` content type and the year-long `Cache-Control` the presign fixed.
 5. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
