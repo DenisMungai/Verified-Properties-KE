@@ -63,9 +63,9 @@ apex returns **503** with `database: fail` — the Neon allowance (section below
 **2027-01-01**. Public pages render from the Response Store, but sign-in, sign-up, publishing and
 payments fail, as they already did on Vercel. The owner chose to bind the domain on that
 understanding rather than wait. Still outstanding from "Required provider updates before cutover":
-the Resend sending domain (step 7, so mail cannot be sent at all yet), the QStash destinations
-(step 6, still on the Vercel URL), and Safaricom's registered C2B URLs (step 5). The production
-bucket CORS rule (step 3) was **done 2026-12-24**. Until the QStash destinations move, the jobs run against Vercel,
+the Resend sending domain (step 7, so mail cannot be sent at all yet) and Safaricom's registered
+C2B URLs (step 5). The production bucket CORS rule (step 3) and the QStash destinations (step 6)
+were **done 2026-12-24**. Until the QStash destinations move, the jobs run against Vercel,
 which is harmless only because that deployment is still live.
 
 ### Next.js security upgrade, 2026-12-22
@@ -403,10 +403,30 @@ below is done as part of ordinary implementation work.
    `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke`. **The intervals are
    already done** — re-pushed on 2026-12-23 against the Vercel base URL, because pointing a
    schedule at an apex with no DNS records would only have failed, with retries, for every day
-   until step 8. This run therefore changes the destinations alone. On 2026-12-23 four of the nine
-   still reported `FAIL` on their last run, which is expected while Neon is over quota; they must
-   read `SUCCESS` before the cutover is signed off. Re-check with
-   `npm run jobs:schedule -- --list` after the move.
+   until step 8. This run therefore changes the destinations alone.
+
+   **Done 2026-12-24.** All nine now read `https://verifiedproperties.co.ke/api/jobs/<job>`, none
+   paused, confirmed by reading them back with `--list`. Checked first, before moving them: an
+   unsigned `POST` to the apex returns **401 `invalid_signature`**, not **503
+   `jobs_not_configured`**, so the Worker carries the QStash signing keys and really verifies —
+   `handle-request.ts` distinguishes the two, which is what makes that probe worth anything.
+
+   Delivery to the apex is proven for the two schedules that have since fired: at 07:30 UTC
+   `vpk-notifications` and `vpk-payment-checks` were both `DELIVERED` **200 on the first attempt**,
+   against Vercel's pattern of a 500 then a retry. Read these with
+   `GET https://qstash.upstash.io/v2/events?count=40` using `QSTASH_TOKEN`; `--list` shows
+   destinations, never run outcomes.
+
+   **That 200 is narrower than it looks.** `GATED_JOBS` in `src/lib/jobs/wake.ts` is exactly
+   `["notifications", "payment-checks"]`, so those two answered from the Redis wake gate with
+   `status: "skipped"` and never opened Postgres. They prove the route, the signature and Redis
+   from the Worker — not the database. The other seven open Postgres and will keep returning 500
+   while Neon is over quota, exactly as they did on Vercel (`vpk-grace-expiry` 07:05 and
+   `vpk-plan-changes` 07:10 on 2026-12-24, each 500 then retried). So "all nine read `SUCCESS`"
+   waits on the allowance reset (2027-01-01) or a plan upgrade; moving the destinations neither
+   caused nor can fix it. First non-gated runs on the apex: `vpk-grace-expiry` at 08:05 UTC and
+   `vpk-plan-changes` at 08:10 UTC — a 500 there is the Neon blocker, while any *other* error would
+   mean a Worker env problem instead.
 7. Verify the sending domain in Resend before relying on `EMAIL_FROM`, and confirm Better Auth
    cookies and trusted origins use the apex. **As of 2026-12-23 the account holds no domain for this
    project**: its one verified domain is `send.prettyflyliving.com`, which belongs to another
