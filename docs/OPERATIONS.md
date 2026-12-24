@@ -2,10 +2,12 @@
 
 What is watched, what each alert means, and what to do. Written in S21 (`prompts/s21-monitoring-ops.md`).
 
-Live site today: `https://verifiedpropertieske.vercel.app` (Vercel project `verified-properties-ke`,
-team `45-creatives`, region `fra1`). Target: `https://verifiedproperties.co.ke`, served by the
-Cloudflare Worker `verified-properties-ke`. Database: Neon project `falling-sky-58396938`, branch
-`production` (`br-mute-star-b92vpkso`). A push to `main` deploys to Vercel.
+Live site: **`https://verifiedproperties.co.ke`**, served by the Cloudflare Worker
+`verified-properties-ke` since **2026-12-24** (see "Cutover, 2026-12-24" below). The Vercel project
+`verified-properties-ke` (team `45-creatives`, region `fra1`) stays deployed and domain-free at
+`https://verifiedpropertieske.vercel.app` as the emergency rollback target, and a push to `main`
+still deploys to it. Database: Neon project `falling-sky-58396938`, branch `production`
+(`br-mute-star-b92vpkso`).
 
 ## Hosting: one Cloudflare origin
 
@@ -19,11 +21,52 @@ same `next.config.ts` will disagree about caching and routing.
 
 Owner decision 2026-12-23: run production entirely on free tiers that permit commercial use, at
 $0/month. Workers Paid ($5/mo) was offered and declined. The Cloudflare build is configured locally
-and the Worker is deployed, but production still answers from Vercel: the Worker has no custom
-hostname and the `verifiedproperties.co.ke` zone has no DNS records. Re-verified 2026-12-23 — the
-zone (`6bbdbaee128c81b89448c7430e929ac9`) holds **0 records of any type**, the account has **no
-Worker custom domains**, and the zone's SSL mode is still `full`. Do not point the domain at the
-Worker until the readiness work below is complete and the cutover is approved step by step.
+and the Worker now serves the apex. Until 2026-12-24 production answered from Vercel, because the
+Worker had no custom hostname and the zone (`6bbdbaee128c81b89448c7430e929ac9`) held 0 records of
+any type. The owner approved the binding on 2026-12-24 and it was done that day.
+
+### Cutover, 2026-12-24
+
+The apex was bound on the owner's explicit approval. What was done, in order, and what each step
+produced:
+
+1. **Worker settings.** `NEXT_PUBLIC_APP_URL` and `MPESA_CALLBACK_BASE_URL` were set to
+   `https://verifiedproperties.co.ke` before the deploy, so Better Auth's `baseURL`, the links in
+   generated mail and the STK callback URL were right from the first request. 27 secrets remain;
+   the two were overwritten, not added.
+2. **Deploy.** `npx vinext-cloudflare deploy` uploaded version
+   `4516b19f-7b35-4cda-b210-62b77481ddb9` (startup 6 ms, 4,786 KiB, 1,362 KiB gzipped, 47 assets
+   uploaded and 63 already present) with the four expected bindings, and reported
+   `verifiedproperties.co.ke (custom domain)` among its triggers. Because `cloudflare.config.ts`
+   declares `domains`, this one command was both the deploy and the apex binding.
+3. **Apex record.** The binding created a read-only proxied `AAAA` record for
+   `verifiedproperties.co.ke` pointing at `100::`, tagged with `origin_worker_id`. It is managed by
+   the Worker, so do not edit it by hand — detaching the custom domain is what removes it.
+4. **`www`.** A zone ruleset `c5f4626276d74f53a879a44ca4ac8815` was created in the
+   `http_request_dynamic_redirect` phase with one 301 rule on
+   `(http.host eq "www.verifiedproperties.co.ke")` targeting
+   `concat("https://verifiedproperties.co.ke", http.request.uri.path)` with
+   `preserve_query_string`. The rule was created **before** the `www` DNS record, so there was no
+   window in which `www` served the site unredirected. Then a proxied `AAAA` record for `www` at
+   `100::`. Redirect rules run ahead of Workers, so `www` costs no Worker request.
+5. **TLS.** The zone's SSL mode went from `full` to **`strict`**, with `certificate_status`
+   `active` throughout.
+
+Verified from outside straight afterwards: `/`, `/properties`, `/pricing`, `/sign-in` and
+`/api/health` all 200 on the apex with a valid certificate (`ssl_verify_result=0`), the home page
+carrying its real `<title>VerifiedPropertiesKE | Find. Buy. Rent. Invest.</title>`;
+`https://www.verifiedproperties.co.ke/pricing?x=1` 301s to
+`https://verifiedproperties.co.ke/pricing?x=1`, preserving path and query.
+
+**What is knowingly still broken, and why that was accepted.** `/api/health/ops/<token>` on the
+apex returns **503** with `database: fail` — the Neon allowance (section below), which resets
+**2027-01-01**. Public pages render from the Response Store, but sign-in, sign-up, publishing and
+payments fail, as they already did on Vercel. The owner chose to bind the domain on that
+understanding rather than wait. Still outstanding from "Required provider updates before cutover":
+the production bucket CORS rule (step 3), the Resend sending domain (step 7, so mail cannot be
+sent at all yet), the QStash destinations (step 6, still on the Vercel URL), and Safaricom's
+registered C2B URLs (step 5). Until the QStash destinations move, the jobs run against Vercel,
+which is harmless only because that deployment is still live.
 
 ### Next.js security upgrade, 2026-12-22
 
@@ -75,8 +118,11 @@ deployed 2026-12-22 08:35 UTC from `cf_cli`. That is an OpenNext-era build: it p
 CORS script (`e0e32dbb`). Its `/api/health` returns `{"status":"down"}`, a body that exists only in
 the pre-2026-12-18 route which pinged the database; the current route
 (`src/app/api/health/route.ts`, commit `ee8414ed`) returns `{"status":"ok"}` unconditionally and
-opens no connection. So that 503 dates the bundle and says nothing about Neon. Rebuild with
-`npm run build:vinext` and redeploy before any cutover step.
+opens no connection. So that 503 dates the bundle and says nothing about Neon. **Resolved
+2026-12-24**: rebuilt with `npm run build:vinext` and redeployed as version
+`4516b19f-7b35-4cda-b210-62b77481ddb9`, which answers `/api/health` with 200 `{"status":"ok"}` on
+both the apex and the workers.dev host — a body the old bundle could not produce, so it is the
+check that proves the replacement.
 
 **Blocker — Neon compute quota.** Every connection string obtainable for project
 `falling-sky-58396938` (pooled and direct, production branch `br-mute-star-b92vpkso` and dev
@@ -200,10 +246,12 @@ intervals, which is what exhausted the allowance. They were **re-pushed on 2026-
 holds `*/15` and `*/30`, 197 messages a day, with the destinations deliberately left on the Vercel
 URL until the cutover binds the apex (step 6 below).
 
-The other half is still missing. `UPSTASH_REDIS_REST_URL`/`_TOKEN` are absent from the Worker's
-secrets, so on Cloudflare the wake gate would fall back to "always run" and spend the saving the
-widened crons just bought. Set them before the Worker serves traffic. The *Expected active hours*
-figures below now describe the live schedule.
+The other half followed the same day: `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are
+now Worker secrets, so the wake gate will not fall back to "always run" and spend the saving the
+widened crons just bought. Both halves of the Neon fix are therefore in place before the
+2027-01-01 reset, and the *Expected active hours* figures below now describe the live schedule.
+What is left is to prove them: watch `get_project_consumption` over the first full month on
+Cloudflare rather than trusting the estimate.
 
 **Expected active hours.** Count the scheduled runs that actually open a connection: `grace-expiry`
 and `plan-changes` 24 each, the two gated jobs about 24 each from the `WAKE_FLOOR_MIN` floor alone,
@@ -283,14 +331,20 @@ Every step here changes a provider and needs the owner's explicit approval for t
 below is done as part of ordinary implementation work.
 
 1. Verify the Cloudflare Worker production settings and add all required variables/secrets from the
-   list above. 25 are set; **absent, re-checked against the live script on 2026-12-23**:
-   `UPSTASH_REDIS_REST_URL`,
-   `UPSTASH_REDIS_REST_TOKEN`, `RESEND_API_KEY`, `EMAIL_FROM`. The Upstash pair is not optional in
-   production — `getRateLimiter` throws `RateLimitUnavailableError` without it, so sign-in and every
-   rate-limited action fail closed, and the job wake gate silently falls back to "always run", which
-   is what exhausted the Neon allowance.
-2. Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to `https://verifiedproperties.co.ke`.
-   Rebuild after changing any NEXT_PUBLIC_* setting; they are baked in at build time.
+   list above. **27 are set as of 2026-12-23**, after `UPSTASH_REDIS_REST_URL` and
+   `UPSTASH_REDIS_REST_TOKEN` were written that day (the account's one Redis database,
+   `verifiedpropertieske-prod`, `amused-hare-152343.upstash.io`, which answers `PONG` and already
+   holds the wake-gate floor keys `vpk:wake:ran:notifications` and `vpk:wake:ran:payment-checks`).
+   The Upstash pair is not optional in production — `getRateLimiter` throws
+   `RateLimitUnavailableError` without it, so sign-in and every rate-limited action fail closed, and
+   the job wake gate silently falls back to "always run", which is half of what exhausted the Neon
+   allowance. **Still absent**: `RESEND_API_KEY` and `EMAIL_FROM`, both of which wait on step 7's
+   sending domain. Note that this one Redis database serves dev and production alike; the local
+   `.env` simply leaves the pair blank.
+2. **Done 2026-12-24.** Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to
+   `https://verifiedproperties.co.ke`. Neither needs a rebuild: both are read server-side through `getServerEnv()`, and no client
+   component references them (verified 2026-12-24). `NEXT_PUBLIC_SENTRY_DSN` is the one public
+   setting that *is* inlined into client code, so changing that one does mean another build.
 3. Add the apex origin to the CORS rules of **both** object-storage buckets, with
    `npm run storage:cors`. The public bucket receives browser PUTs of the finished photo and avatar
    variants, the private bucket receives verification documents; allowed methods `PUT`, `GET`,
@@ -346,13 +400,14 @@ below is done as part of ordinary implementation work.
    Cloudflare dry run. **Report the resource plan and wait for approval**: the self-contained
    Response Store provisions cache resources, and `cloudflare.config.ts` now declares
    `domains: ["verifiedproperties.co.ke"]`, which is applied on deploy.
-5. On approval, deploy and smoke-test on the workers.dev host (`workersDev: true` keeps it alive),
-   then bind the apex. There are **no Worker routes**, no Vercel fallthrough and no `/account/*`
-   carve-out.
-6. Redirect `www` to the apex with a zone Redirect Rule (`www.verifiedproperties.co.ke/*` →
-   `https://verifiedproperties.co.ke/$1`, 301) plus a proxied DNS record for `www`. A rule costs no
-   Worker request and needs no second custom domain.
-7. Set the zone's SSL mode to **Full (strict)**; it is currently `full`.
+5. **Done 2026-12-24.** On approval, deploy and smoke-test. Note that the deploy *is* the binding:
+   `cloudflare.config.ts` declares `domains`, so there is no deploy-then-bind sequence. There are
+   **no Worker routes**, no Vercel fallthrough and no `/account/*` carve-out.
+6. **Done 2026-12-24.** Redirect `www` to the apex with a zone Redirect Rule
+   (`www.verifiedproperties.co.ke/*` → `https://verifiedproperties.co.ke/$1`, 301) plus a proxied
+   DNS record for `www`. A rule costs no Worker request and needs no second custom domain. Create
+   the rule before the DNS record, not after.
+7. **Done 2026-12-24.** Set the zone's SSL mode to **Full (strict)**; it was `full`.
 8. Verify TLS, apex/www behaviour, callbacks, email links, images, login, listing and billing flows.
    Then remove any custom domain from the Vercel project and leave it deployed, domain-free.
 9. **Roll back** by pointing the apex back at Vercel — attach the domain to the Vercel project and

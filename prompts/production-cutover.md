@@ -240,3 +240,83 @@ the Neon quota and nothing else.
 
 The destination change moves into step 6, which now runs `jobs:schedule` again with the apex and
 changes nothing but the URLs.
+
+**Step 6, 2026-12-24 — the build half is done; the deploy half is the gate.** Everything in step 6
+that does not touch a provider has been run on `cleanup-dedupe-scale` (`d75275f6`), so the Worker
+bundle is current and a deploy is one approved command away:
+
+| Check | Result |
+| --- | --- |
+| `npx vinext check` | 96% compatible, 22 supported, 2 partial, **0 issues** |
+| `npm run typecheck` | clean |
+| `npm run lint` | clean |
+| `npm test` | **628 passed**, 259 skipped (the integration files, which need Neon) |
+| `npm run build` | succeeded |
+| `npm run build:vinext` | succeeded — `.cloudflare/output/v1/workers/default/bundle`, 6.3 MB, 2026-12-24 09:46 |
+| `npx vinext-cloudflare deploy --dry-run` | setup validated, App Router, ISR detected |
+| `npm run test:integration` | **not run** — Neon is over quota, so it would fail for that reason alone |
+
+`cf` is authenticated on this machine and `cf dns records list -z verifiedproperties.co.ke` returns
+`total_count: 0`, confirming from the provider that the zone is still empty.
+
+**Correction to decision 7 and to runbook step 2 — `NEXT_PUBLIC_APP_URL` is not baked in.** Despite
+the prefix, it is read only through `getServerEnv()` in `src/lib/env.ts`, which is a `server-only`
+module, and no client component references it (checked across every `"use client"` file). The
+string `http://localhost:3000` that appears in the built bundle is the Zod **schema default**, not a
+captured value, and it sits in `bundle/_next/static/`, the Worker's own code tree, not in the
+publicly served `assets/` tree — verified by finding no `env-*.js` or `schemas-*.js` under
+`assets/`. So setting `NEXT_PUBLIC_APP_URL` on the Worker takes effect without another build, and
+the same goes for `MPESA_CALLBACK_BASE_URL`. The rebuild rule does still hold for
+`NEXT_PUBLIC_SENTRY_DSN`, which `src/lib/monitoring/sentry-options.ts` reads as
+`process.env.NEXT_PUBLIC_SENTRY_DSN` and which therefore is inlined into client code.
+
+**Deploy applies the apex, so step 6 and step 8 are one action.** `cloudflare.config.ts` declares
+`domains: ["verifiedproperties.co.ke"]`, which is applied when the Worker is deployed. There is no
+"deploy to workers.dev only and bind later" — deploying *is* the cutover. Removing `domains` to get
+a quieter deploy would be dodging the gate, not passing it, so it was not done. The owner's
+approval for the deploy therefore carries the apex binding with it.
+
+**The Neon gate is still closed (re-read 2026-12-24).**
+`GET /api/health/ops/<token>` on Vercel returns
+`{"status":"fail","checks":{"database":"fail","jobs_overdue":"ok","jobs_failing":"ok","payment_callbacks":"ok"}}`.
+Binding the apex today puts the brand name on a site whose public pages render from cache while
+sign-in, sign-up, publishing and payments fail, and — until steps 3 to 5 — whose email and
+production uploads fail too. That is the owner's call to make, not a reason to refuse the step, but
+it is the one fact that should be on the table before the apex is bound.
+
+**Steps 5 to 7 (and step 2 of the provider updates), 2026-12-24 — done, on the owner's approval.**
+The owner was shown the Neon state and chose to bind the apex anyway. Order as executed, which is
+the order to repeat if this is ever redone:
+
+1. `cf workers secrets update NEXT_PUBLIC_APP_URL --worker verified-properties-ke --type
+   secret_text --text https://verifiedproperties.co.ke`, and the same for
+   `MPESA_CALLBACK_BASE_URL`. Before the deploy, so the first request the apex ever served already
+   had the right Better Auth `baseURL` and STK callback URL. Both were already present among the
+   27 secrets, so this overwrote rather than added. A public URL is not a credential, which is why
+   `--text` was acceptable here; a credential would still have to go in by another route, since
+   this command offers no stdin.
+2. `npx vinext-cloudflare deploy` → version `4516b19f-7b35-4cda-b210-62b77481ddb9`, startup 6 ms,
+   4,786 KiB (1,362 KiB gzipped), 47 assets uploaded, bindings `CACHE_METADATA`, `CACHE_BODIES`,
+   `ASSETS`, `CF_VERSION_METADATA`, and `verifiedproperties.co.ke (custom domain)` in the triggers.
+3. Zone ruleset `c5f4626276d74f53a879a44ca4ac8815` in the `http_request_dynamic_redirect` phase,
+   one 301 rule, **created before** the `www` DNS record so `www` never answered unredirected.
+4. Proxied `AAAA` `www` → `100::`.
+5. SSL mode `full` → `strict`.
+
+Proof, taken from outside: `/`, `/properties`, `/pricing`, `/sign-in`, `/api/health` all 200 on the
+apex with `ssl_verify_result=0`; `/api/health` returns `{"status":"ok"}`, which the pre-2026-12-18
+bundle could not produce and which therefore closes the staleness question; the home page carries
+`<title>VerifiedPropertiesKE | Find. Buy. Rent. Invest.</title>`;
+`https://www.verifiedproperties.co.ke/pricing?x=1` → 301 →
+`https://verifiedproperties.co.ke/pricing?x=1`. The apex `AAAA` record Cloudflare created is
+`read_only` with an `origin_worker_id`, so it is managed by the custom-domain binding and must not
+be hand-edited.
+
+**Acceptance criteria 1 and 2 are therefore half met**: criterion 1 passes in full; criterion 2
+passes for `/api/health` and **fails for `/api/health/ops/<token>`, which returns 503 with
+`database: fail`** — the Neon gate, unchanged. Criteria 3 to 9 cannot be judged until the database
+answers. Criterion 10 holds: the Vercel project is still deployed and has no custom domain.
+
+**Steps still open**, unchanged by this: provider updates 3 (production bucket CORS), 5
+(Safaricom C2B URLs), 6 (QStash destinations, still on the Vercel URL) and 7 (Resend sending
+domain, so no mail can be sent yet), plus step 1, the Neon allowance itself.
