@@ -19,8 +19,10 @@ import { invoices } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { planChangeAtConfirmation, type PlanTerms } from "@/lib/billing/plan-change";
 import { onVerificationPaid } from "@/lib/verification/purchase";
-import { wholeKes } from "./payloads";
-import type { ClosedStatus } from "./result-codes";
+import { wholeKes } from "./amount";
+
+/** A payment that ended without money: the payer cancelled, or the gateway declined it. */
+export type ClosedStatus = "cancelled" | "failed";
 
 /**
  * Turning a confirmed payment (M-Pesa or card) into an active plan (prompt S5 decision 7; plan

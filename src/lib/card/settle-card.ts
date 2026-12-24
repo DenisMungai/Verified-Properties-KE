@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { getPayment, recordPaymentEvent, type Payment } from "@/db/queries/payments";
 import { payments } from "@/db/schema";
 import { receiptAfterConfirm } from "@/lib/billing/receipts";
-import { closePayment, confirmPayment, type ConfirmOutcome } from "@/lib/mpesa/confirm";
+import { closePayment, confirmPayment, type ConfirmOutcome } from "@/lib/payments/confirm";
 import type { CardDeps } from "./deps";
 
 /**

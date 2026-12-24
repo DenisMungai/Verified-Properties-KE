@@ -32,8 +32,9 @@ produced:
 
 1. **Worker settings.** `NEXT_PUBLIC_APP_URL` and `MPESA_CALLBACK_BASE_URL` were set to
    `https://verifiedproperties.co.ke` before the deploy, so Better Auth's `baseURL`, the links in
-   generated mail and the STK callback URL were right from the first request. 27 secrets remain;
-   the two were overwritten, not added.
+   generated mail and the then-current STK callback URL were right from the first request. 27
+   secrets remain; the two were overwritten, not added. (`MPESA_CALLBACK_BASE_URL` was removed with
+   Daraja on 2026-12-24 and can be deleted from the host.)
 2. **Deploy.** `npx vinext-cloudflare deploy` uploaded version
    `4516b19f-7b35-4cda-b210-62b77481ddb9` (startup 6 ms, 4,786 KiB, 1,362 KiB gzipped, 47 assets
    uploaded and 63 already present) with the four expected bindings, and reported
@@ -62,9 +63,10 @@ carrying its real `<title>VerifiedPropertiesKE | Find. Buy. Rent. Invest.</title
 apex returns **503** with `database: fail` — the Neon allowance (section below), which resets
 **2027-01-01**. Public pages render from the Response Store, but sign-in, sign-up, publishing and
 payments fail, as they already did on Vercel. The owner chose to bind the domain on that
-understanding rather than wait. Still outstanding from "Required provider updates before cutover":
-Safaricom's registered C2B URLs (step 5). The production bucket CORS rule (step 3) and the QStash
-destinations (step 6) were **done 2026-12-24**; the Resend sending domain (step 7) was **skipped by
+understanding rather than wait. From "Required provider updates before cutover", **nothing is
+outstanding for payments**: the production bucket CORS rule (step 3) and the QStash destinations
+(step 6) were **done 2026-12-24**, and step 5 (Safaricom's C2B URLs) was **removed** the same day
+with Daraja; the Resend sending domain (step 7) was **skipped by
 owner decision on 2026-12-24**, so mail cannot be sent at all — see that step for what that costs
 and when it starts costing it. Until the QStash destinations move, the jobs run against Vercel,
 which is harmless only because that deployment is still live.
@@ -269,8 +271,8 @@ each wake more expensive.
 Neither widened interval delays a business rule past its stated window. A message alert is due 5
 minutes (`ALERT_DELAY_MIN`) after the message and the gate is armed when it is sent, so the first
 tick after that sends it. Payment confirmation does not wait for `payment-checks` at all: the
-callback route settles in its own `after()` and the browser's STK poller settles the payer's own
-checkout, so this job is the backstop for a callback that never arrived. Grace expiry, plan changes
+webhook route settles in its own `after()` and the browser's return page polls Verify for the
+payer's own checkout, so this job is the backstop for a webhook that never arrived. Grace expiry, plan changes
 and the verification lifecycle keep their own schedules.
 
 **Vercel Hobby is not a steady state.** Hobby is for personal or non-commercial use, and a
@@ -295,10 +297,9 @@ Production variables/secrets used by the app:
 - Email and rate limiting: RESEND_API_KEY, EMAIL_FROM, UPSTASH_REDIS_REST_URL, and
   UPSTASH_REDIS_REST_TOKEN.
 - Jobs: QSTASH_URL, QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY, and QSTASH_NEXT_SIGNING_KEY.
-- Payments: MPESA_ENV, MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE,
-  MPESA_PASSKEY, MPESA_CALLBACK_TOKEN, MPESA_CALLBACK_BASE_URL, and MPESA_CALLBACK_ALLOWED_IPS.
-  Optional card/SMS settings are PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_ALLOWED_IPS, AT_USERNAME,
-  AT_API_KEY, and AT_SENDER_ID.
+- Payments: PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_ALLOWED_IPS. Optional SMS settings are
+  AT_USERNAME, AT_API_KEY, and AT_SENDER_ID. Every MPESA_* variable was removed with Daraja on
+  2026-12-24; delete any that are still set on a host, since nothing reads them.
 - Operations/build only: OPS_HEALTH_TOKEN and optional SENTRY_AUTH_TOKEN.
 
 DATABASE_URL_UNPOOLED, TEST_DATABASE_URL, PROD_DATABASE_URL_UNPOOLED, E2E_DATABASE_URL,
@@ -309,7 +310,7 @@ operator credentials outside production Worker secrets. The complete development
 ### Client IP behind Cloudflare
 
 `src/lib/client-ip.ts` is the single place that decides which header carries the client address,
-and both `requestIp` (`src/lib/mpesa/callback-guard.ts`) and `clientIp` (`src/lib/request.ts`) go
+and both `requestIp` (`src/lib/payments/cidr.ts`) and `clientIp` (`src/lib/request.ts`) go
 through it. Each host strips only its own header:
 
 - On Workers, trust **only** `cf-connecting-ip`. Cloudflare *appends* the real address to whatever
@@ -318,9 +319,9 @@ through it. Each host strips only its own header:
   fails closed, rather than reading a header the caller may have written.
 - Off Workers, trust `x-real-ip` then the first `x-forwarded-for` entry, and **never**
   `cf-connecting-ip`. This matters because the Vercel deployment stays publicly reachable at its
-  `*.vercel.app` host as the rollback path and Vercel does not strip `cf-connecting-ip`: a callback
-  sent straight there carrying `cf-connecting-ip: 196.201.214.200` would otherwise satisfy the
-  Safaricom allowlist.
+  `*.vercel.app` host as the rollback path and Vercel does not strip `cf-connecting-ip`: a webhook
+  sent straight there carrying `cf-connecting-ip: 52.31.139.75` would otherwise satisfy the
+  Paystack allowlist.
 
 The runtime is read from `navigator.userAgent`, which the Workers runtime sets and no request can
 change. That is deliberately preferred to an environment variable, because a variable left unset on
@@ -398,8 +399,12 @@ below is done as part of ordinary implementation work.
    credential in use is `verifiedpropertieske-prod`.
 4. Confirm the public bucket serves `X-Content-Type-Options: nosniff` and that objects keep the
    `image/webp` content type and the year-long `Cache-Control` the presign fixed.
-5. Update Safaricom's registered C2B confirmation/validation URLs and verify callback reachability
-   and IP handling through Cloudflare. Keep STK callback confirmation and the STK Query API checks.
+5. ~~Update Safaricom's registered C2B confirmation/validation URLs.~~ **Removed 2026-12-24**:
+   Daraja is gone (`prompts/remove-daraja-paystack-only.md`), so there is nothing to register with
+   Safaricom and no M-Pesa callback of our own to reach. M-Pesa is still offered, through Paystack's
+   `mobile_money` channel, and Paystack's webhook is protected by its signature and published IPs.
+   What remains for payments at cutover is only that `PAYSTACK_SECRET_KEY` is the live key and
+   `PAYSTACK_WEBHOOK_ALLOWED_IPS` is either unset (so the published IPs apply) or correct.
 6. Re-point all nine QStash schedules with
    `npm run jobs:schedule -- --base-url https://verifiedproperties.co.ke`. **The intervals are
    already done** — re-pushed on 2026-12-23 against the Vercel base URL, because pointing a
@@ -523,7 +528,6 @@ expected active hours a month.
 | `database` | The reads fail or take longer than 8 s. Every other check then reads `ok`, because it is unknown. |
 | `jobs_overdue` | A job that has run before has no finished (`ok` or `skipped`) run in twice its interval. The body lists `overdueJobs`. |
 | `jobs_failing` | A job's latest run has status `failed`. The body lists `failingJobs`. |
-| `payment_callbacks` | Of the STK pushes recorded between 2 hours and 15 minutes ago, at least 2, **and** at least half, have no `stk_callback` event. Fewer than 2 pushes always passes: no traffic is not an outage. |
 
 Job intervals for this check are `JOB_INTERVAL_MS` (`src/lib/jobs/schedules.ts`), which is **not**
 the cron for the two gated jobs: `notifications` and `payment-checks` fire every 15 and 30 minutes
@@ -587,24 +591,23 @@ Jobs are run by Upstash QStash schedules calling `POST /api/jobs/<job>`.
 5. `payment-checks` or `grace-expiry` failing affects billing: check flagged payments and lapsed
    subscriptions the same day.
 
-### `payment_callbacks`
+### Payment webhooks (no automated check)
 
-M-Pesa STK callbacks are not arriving. No money is lost: `payment-checks` settles pending STK
-payments with the STK Query API, and the nightly `reconciliation` job follows up. But buyers wait
-longer for confirmation, so act within the hour.
+**There is no `payment_callbacks` health check any more.** It measured STK pushes that got no
+callback, and it was removed with Daraja on 2026-12-24 rather than repointed, because the Paystack
+equivalent would cry wolf: a payer who abandons the hosted checkout produces no webhook at all, so
+"started without a webhook" is normal traffic, not an outage. **Designing a Paystack-appropriate
+stall check is outstanding work.** Until then, watch payments this way:
 
-1. **Daraja status:** Safaricom developer portal / status announcements. A Daraja outage clears on
-   its own; nothing to change.
-2. **Callback URL and token:** the registered callback is
-   `https://verifiedpropertieske.vercel.app/api/payments/stk/<MPESA_CALLBACK_TOKEN>`. If
-   `MPESA_CALLBACK_TOKEN` or `NEXT_PUBLIC_APP_URL` / `MPESA_CALLBACK_BASE_URL` changed, the token
-   in the URL sent with each push changed too; pushes after the change carry the new URL.
-3. **IP allowlist:** Vercel → Logs, filter `/api/payments/stk`: **403** means Safaricom called from
-   an address outside `MPESA_CALLBACK_ALLOWED_IPS`. Compare against Safaricom's published ranges
-   and update the variable (then redeploy from Git). **404** means a wrong token.
-4. **Recorded but rejected:** `payment_events` rows of type `callback_rejected` show the reason
-   (admin → Billing → payments, or a read-only query).
-5. Check `payment-checks` is running (it settles the stuck payments meanwhile).
+1. **Paystack status and logs:** the Paystack dashboard shows each transaction and every webhook
+   delivery attempt with its response code. Start there — it says whether Paystack sent anything.
+2. **Signature or IP rejections:** `payment_events` rows of type `callback_rejected` show the
+   reason (admin → Billing → payments, or a read-only query). A rejection means the webhook
+   arrived but was refused, which is a configuration fault, not a gateway outage.
+3. **Nothing is lost while webhooks are down:** `payment-checks` re-runs Paystack's Verify for
+   pending payments, the browser's return page polls it, and the nightly `reconciliation` job
+   follows up. Confirmation is late, not missed.
+4. Check `payment-checks` is running — it is what settles payments while webhooks are failing.
 
 ### New Sentry issue
 
@@ -621,7 +624,8 @@ Not an UptimeRobot alert: check admin → **Billing** → **Flagged payments** a
 alert, and weekly.
 
 1. A flagged payment was paid but **not** activated (amount mismatch, unknown invoice, duplicate).
-2. Compare the M-Pesa receipt with the invoice amount (the M-Pesa statement or Daraja portal).
+2. Compare the gateway reference and amount with the invoice (the Paystack dashboard; for a row
+   predating 2026-12-24, the M-Pesa receipt against the M-Pesa statement).
 3. Resolve it in admin billing; every action is written to `billing_audit_log`.
 
 ---
@@ -722,7 +726,7 @@ Create from `main`). "Redeploy" of an old deployment keeps its old values.
 | Secret | Steps |
 | --- | --- |
 | `OPS_HEALTH_TOKEN` | Generate a new value (24+ random characters, e.g. `openssl rand -hex 24`). Set it in Vercel, deploy, then edit the UptimeRobot ops monitor URL to the new token. Between the deploy and the URL edit the monitor shows Down; pause it for those minutes. |
-| `MPESA_CALLBACK_TOKEN` | New value in Vercel, deploy. Each STK push sends its callback URL, so new pushes use the new token at once. Pushes started before the deploy call the old URL and get 404; `payment-checks` settles them by STK Query. For C2B Paybill, re-register the URLs: `MPESA_REGISTER_CONFIRM=yes npm run mpesa:register-c2b` with production settings. |
+| `PAYSTACK_SECRET_KEY` | Paystack dashboard → **Settings → API Keys & Webhooks → Generate new secret key**. Set it on the host and deploy, then revoke the old key. The key signs nothing of ours: it authenticates Initialize and Verify calls, and Paystack signs its webhooks with the key in force when it sends them, so rotate and deploy together. A checkout opened with the old key still verifies, because Verify is looked up by reference. |
 | Database password | Neon → project → **Roles** → `neondb_owner` → **Reset password**. Update `DATABASE_URL` (pooled) in Vercel and your local `PROD_DATABASE_URL_UNPOOLED`, deploy. The site is down between the reset and the deploy: do it at a quiet time. |
 | Sentry DSN | Sentry → Project settings → **Client Keys** → create a new key, set `NEXT_PUBLIC_SENTRY_DSN` in Vercel, deploy, then disable the old key. (A DSN can only send events; rotate it if it's being abused for spam.) |
 | Upstash Redis | Upstash → the database → **Reset password/token**. Update `UPSTASH_REDIS_REST_TOKEN` in Vercel, deploy. Until the deploy, the old token is refused and the app's rate limits fail open (logged as `[rate-limit] provider error`; Better Auth's own limiter still applies), so deploy straight away. If the variable is *removed*, production refuses rate-limited actions instead. |
@@ -754,8 +758,10 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 
 - **Email delivery.** Resend has no domain for this site yet. Once it does, add Resend's bounce and
   complaint webhooks or alerts.
-- **Daraja production.** Callbacks are watched, but against the sandbox. At go-live (S23) re-check
-  the `payment_callbacks` thresholds against real traffic, and clear the sandbox billing rows.
+- **Payment webhooks.** The `payment_callbacks` check was removed with Daraja (see "Payment
+  webhooks" above): abandoned Paystack checkouts make "no webhook" normal, so the old thresholds
+  would have fired falsely. A Paystack-appropriate stall check still has to be designed. At go-live
+  also clear the sandbox billing rows.
 - **Performance.** Sentry tracing is off. Use Vercel Analytics / Speed Insights if needed.
 - **Paging.** Alerts are email only.
 

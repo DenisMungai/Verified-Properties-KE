@@ -37,16 +37,6 @@ const serverSchema = z.object({
   QSTASH_CURRENT_SIGNING_KEY: z.string().optional(),
   QSTASH_NEXT_SIGNING_KEY: z.string().optional(),
 
-  MPESA_ENV: z.enum(["sandbox", "production"]).default("sandbox"),
-  MPESA_CONSUMER_KEY: z.string().optional(),
-  MPESA_CONSUMER_SECRET: z.string().optional(),
-  MPESA_SHORTCODE: z.string().regex(/^\d{5,7}$/, { error: "must be a 5-7 digit shortcode" }).optional(),
-  MPESA_PASSKEY: z.string().optional(),
-  MPESA_CALLBACK_TOKEN: z.string().min(24, { error: "must be at least 24 characters" }).optional(),
-  MPESA_CALLBACK_BASE_URL: z.url().optional(),
-  /** Comma-separated IPv4 CIDRs allowed to call the payment callbacks (prompt S5 decision 3). */
-  MPESA_CALLBACK_ALLOWED_IPS: z.string().optional(),
-
   /** Paystack secret key for card payments (prompt S6 decision 17); unset hides the Card option. */
   PAYSTACK_SECRET_KEY: z
     .string()

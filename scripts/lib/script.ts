@@ -1,20 +1,12 @@
 /**
- * Shared setup for the M-Pesa dev and operator scripts (prompt S5 decision 11). They run with
+ * Shared setup for the dev and operator scripts (prompt S5 decision 11). They run with
  * `--conditions=react-server`, so the app's `server-only` modules load outside Next.js.
  */
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import type { DbExecutor } from "../../src/db/executor";
-import { storedStkResult } from "../../src/db/queries/payments";
 import * as schema from "../../src/db/schema";
 import { parseServerEnv, type ServerEnv } from "../../src/lib/env";
-import type { DarajaClient } from "../../src/lib/mpesa/client";
-import { mpesaSettingsFor, type MpesaSettings } from "../../src/lib/mpesa/config";
-import { createDarajaClient } from "../../src/lib/mpesa/daraja";
-import type { PaymentDeps } from "../../src/lib/mpesa/deps";
-import { createSimulatorClient } from "../../src/lib/mpesa/simulator";
-import { createTransport } from "../../src/lib/email/send";
-import { getRateLimiter } from "../../src/lib/rate-limit";
 
 export interface ScriptContext {
   env: ServerEnv;
@@ -49,30 +41,6 @@ export function openScriptContext(): ScriptContext {
   const pool = new Pool({ connectionString: url, max: 2 });
   const db = drizzle({ client: pool, schema }) as unknown as DbExecutor;
   return { env, db, close: () => pool.end() };
-}
-
-export function clientFor(settings: MpesaSettings, db: DbExecutor): DarajaClient {
-  return settings.mode === "daraja" && settings.credentials
-    ? createDarajaClient({ baseUrl: settings.baseUrl, shortcode: settings.shortcode, ...settings.credentials })
-    : createSimulatorClient((checkoutRequestId) => storedStkResult(db, checkoutRequestId));
-}
-
-/** The same dependencies the app builds, over node-postgres; null when M-Pesa is not set up. */
-export function scriptPaymentDeps(ctx: ScriptContext): PaymentDeps | null {
-  const settings = mpesaSettingsFor(ctx.env);
-  if (!settings) return null;
-  const db = ctx.db;
-  return {
-    db,
-    withTransaction: (fn) => db.transaction((tx) => fn(tx as unknown as DbExecutor)),
-    daraja: clientFor(settings, db),
-    settings,
-    now: () => new Date(),
-    rateLimiter: getRateLimiter(),
-    email: createTransport({ resendApiKey: ctx.env.RESEND_API_KEY, emailFrom: ctx.env.EMAIL_FROM }),
-    appUrl: ctx.env.NEXT_PUBLIC_APP_URL.replace(/\/+$/, ""),
-    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  };
 }
 
 export function run(name: string, main: () => Promise<number>): void {

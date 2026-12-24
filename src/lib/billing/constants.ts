@@ -11,7 +11,7 @@ export const GRACE_DAYS = 3;
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A second STK request for the same invoice is refused for this long; so is cancelling it. */
+/** A second checkout for the same invoice is refused for this long; so is cancelling it. */
 export const IN_FLIGHT_SECONDS = 90;
 
 /** A pending card checkout blocks cancelling its invoice for this long (the lister may still pay). */

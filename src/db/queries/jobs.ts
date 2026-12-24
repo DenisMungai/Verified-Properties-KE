@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { billingReminders, paymentEvents, payments, plans, properties, subscriptions } from "@/db/schema";
 import { ACTIVE_LISTING_STATUSES, PAID_SUBSCRIPTION_STATUSES } from "@/lib/billing/constants";
@@ -109,43 +109,6 @@ export async function reminderCandidates(db: DbExecutor, now: Date, until: Date,
   return rows.filter((row): row is ReminderCandidate => row.periodEnd !== null);
 }
 
-/** Pending STK payments whose callback was stored at or before `callbackBy` but never settled. */
-export async function unsettledStkPaymentIds(db: DbExecutor, callbackBy: Date, limit: number): Promise<string[]> {
-  const rows = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(
-      and(
-        eq(payments.method, "stk_push"),
-        eq(payments.status, "pending"),
-        isNotNull(payments.rawCallback),
-        lte(payments.updatedAt, callbackBy),
-      ),
-    )
-    .orderBy(desc(payments.createdAt))
-    .limit(limit);
-  return rows.map((row) => row.id);
-}
-
-/** Pending STK payments with no callback, started within `[since, startedBy]`, newest first. */
-export async function noCallbackStkPaymentIds(db: DbExecutor, since: Date, startedBy: Date, limit: number): Promise<string[]> {
-  const rows = await db
-    .select({ id: payments.id })
-    .from(payments)
-    .where(
-      and(
-        eq(payments.method, "stk_push"),
-        eq(payments.status, "pending"),
-        isNull(payments.rawCallback),
-        gt(payments.createdAt, since),
-        lte(payments.createdAt, startedBy),
-      ),
-    )
-    .orderBy(desc(payments.createdAt))
-    .limit(limit);
-  return rows.map((row) => row.id);
-}
-
 /**
  * Whether any pending payment is still inside the check window, for the wake gate (prompt
  * `jobs-redis-wake-gate`). While one is open the job keeps polling on its normal cadence; once
@@ -155,7 +118,9 @@ export async function hasOpenPendingPayments(db: DbExecutor, since: Date): Promi
   const [row] = await db
     .select({ id: payments.id })
     .from(payments)
-    .where(and(eq(payments.status, "pending"), inArray(payments.method, ["stk_push", "card"]), gt(payments.createdAt, since)))
+    // Card only: a pending pre-Paystack STK row has no settle path left, so counting it would arm
+    // the gate for ever. Reconciliation's `stuck_pending` is what surfaces those to an admin.
+    .where(and(eq(payments.status, "pending"), eq(payments.method, "card"), gt(payments.createdAt, since)))
     .limit(1);
   return row !== undefined;
 }

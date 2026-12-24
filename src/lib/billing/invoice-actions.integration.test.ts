@@ -6,34 +6,29 @@ import { getBillingOverview, listInvoices } from "@/db/queries/billing-page";
 import * as schema from "@/db/schema";
 import { cardSettingsFor } from "@/lib/card/config";
 import type { CardDeps } from "@/lib/card/deps";
+import { settleCardPayment } from "@/lib/card/settle-card";
 import { startCardPayment } from "@/lib/card/start-card-payment";
 import type { EmailMessage } from "@/lib/email/send";
 import { parseServerEnv } from "@/lib/env";
-import { mpesaSettingsFor } from "@/lib/mpesa/config";
-import type { PaymentDeps } from "@/lib/mpesa/deps";
-import { recordStkCallback, settleStkPayment } from "@/lib/mpesa/settle";
-import { startPlanPayment } from "@/lib/mpesa/start-payment";
 import { createMemoryLimiter } from "@/lib/rate-limit";
 import { createFakeCardGateway } from "@/test/fake-card-gateway";
-import { createFakeDaraja } from "@/test/fake-daraja";
-import { CARD_CANCEL_BLOCK_MINUTES, IN_FLIGHT_SECONDS } from "./constants";
+import { CARD_CANCEL_BLOCK_MINUTES } from "./constants";
 import { cancelInvoice, hideInvoice } from "./invoice-actions";
 
 /**
  * Listers cancelling and removing unpaid invoices (prompt billing-cancel-delete-invoices) against
- * the Neon test branch, with fake Daraja and card gateways and a movable clock. Each test runs in
- * a rolled-back transaction. Plan codes (t_inv_*) are unique to this suite.
+ * the Neon test branch, with a fake Paystack gateway and a movable clock. Each test runs in a
+ * rolled-back transaction. Plan codes (t_inv_*) are unique to this suite.
  */
 const url = process.env.TEST_DATABASE_URL;
-const PAST_STK_GUARD = (IN_FLIGHT_SECONDS + 30) * 1000;
+/** Past the window in which a started checkout still counts as in progress. */
+const PAST_CARD_GUARD = (CARD_CANCEL_BLOCK_MINUTES + 1) * 60 * 1000;
 
 describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_000 }, () => {
   const client = new Client({ connectionString: url });
   const db = drizzle({ client, schema }) as unknown as DbExecutor;
   let clock: Date;
-  let mpesa: PaymentDeps;
   let card: CardDeps;
-  let receiptN = 0;
 
   beforeAll(async () => {
     await client.connect();
@@ -49,8 +44,6 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
     clock = new Date();
     const env = parseServerEnv({
       DATABASE_URL: "postgres://unused",
-      MPESA_CALLBACK_TOKEN: "x".repeat(32),
-      MPESA_CALLBACK_BASE_URL: "https://pay.example",
       PAYSTACK_SECRET_KEY: "sk_test_invoiceactions",
     });
     const core = {
@@ -61,7 +54,6 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
       email: async (message: EmailMessage) => void message,
       appUrl: "https://app.example",
     };
-    mpesa = { ...core, daraja: createFakeDaraja(), settings: mpesaSettingsFor(env, "test")!, sleep: async () => {} };
     card = { ...core, gateway: createFakeCardGateway(), settings: cardSettingsFor(env, "test")! };
   });
   afterEach(async () => {
@@ -119,34 +111,14 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
       ).n,
     );
 
-  async function startMpesa(userId: string, planCode = "t_inv_starter") {
-    const started = await startPlanPayment(mpesa, { userId, planCode, phone: "0712345678" });
+  async function startCard(userId: string, planCode = "t_inv_starter") {
+    const started = await startCardPayment(card, { userId, email: `${userId}@example.com`, planCode });
     if (!started.ok) throw new Error(`start failed: ${started.code}`);
     return started;
   }
 
-  /** Records and settles a successful STK callback for a started payment. */
-  async function succeed(started: { checkoutRequestId: string; paymentId: string }, amount: number) {
-    receiptN += 1;
-    const payload = {
-      Body: {
-        stkCallback: {
-          MerchantRequestID: "m",
-          CheckoutRequestID: started.checkoutRequestId,
-          ResultCode: 0,
-          ResultDesc: "ok",
-          CallbackMetadata: {
-            Item: [
-              { Name: "Amount", Value: amount },
-              { Name: "MpesaReceiptNumber", Value: `INV${String(receiptN).padStart(7, "0")}` },
-            ],
-          },
-        },
-      },
-    };
-    await recordStkCallback(mpesa, { payload, sourceIp: null });
-    return settleStkPayment(mpesa, started.paymentId);
-  }
+  /** Settles a started checkout as paid, the way Paystack's Verify would. */
+  const succeed = (started: { paymentId: string }) => settleCardPayment(card, started.paymentId, "poll");
 
   const advance = (ms: number) => {
     clock = new Date(clock.getTime() + ms);
@@ -156,21 +128,21 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
   /* Cancelling                                                             */
   /* ---------------------------------------------------------------------- */
 
-  it("waits out an STK push, then cancels a never-paid plan's invoice and closes the plan", async () => {
+  it("waits out a started checkout, then cancels a never-paid plan's invoice and closes the plan", async () => {
     const userId = await insertUser("inv_new");
-    const started = await startMpesa(userId);
+    const started = await startCard(userId);
     const { subscription_id: subId } = await invoiceRow(started.invoiceNumber);
 
-    expect(await cancelInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: false, code: "in_progress" });
+    expect(await cancelInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: false, code: "in_progress" });
     expect((await invoiceRow(started.invoiceNumber)).status).toBe("open");
 
-    advance(PAST_STK_GUARD);
-    expect(await cancelInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: true });
+    advance(PAST_CARD_GUARD);
+    expect(await cancelInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: true });
     expect(await invoiceRow(started.invoiceNumber)).toMatchObject({ status: "void", voided_at: clock });
     expect(await subscriptionRow(subId)).toMatchObject({ status: "cancelled", cancelled_at: clock });
 
     // Idempotent: a second submit changes nothing and records nothing.
-    expect(await cancelInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: false });
+    expect(await cancelInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: false });
     expect(await cancelEvents(started.invoiceNumber)).toBe(1);
 
     const overview = await getBillingOverview(db, userId, clock);
@@ -178,19 +150,19 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
     expect(overview.openInvoice).toBeNull();
 
     // Choosing a plan again starts afresh.
-    const again = await startMpesa(userId);
+    const again = await startCard(userId);
     expect(again.invoiceNumber).not.toBe(started.invoiceNumber);
     expect((await invoiceRow(again.invoiceNumber)).subscription_id).not.toBe(subId);
   });
 
   it("flags a late payment on a cancelled invoice and never activates it", async () => {
     const userId = await insertUser("inv_late");
-    const started = await startMpesa(userId);
+    const started = await startCard(userId);
     const { subscription_id: subId } = await invoiceRow(started.invoiceNumber);
-    advance(PAST_STK_GUARD);
-    expect((await cancelInvoice(mpesa, userId, started.invoiceNumber)).ok).toBe(true);
+    advance(PAST_CARD_GUARD);
+    expect((await cancelInvoice(card, userId, started.invoiceNumber)).ok).toBe(true);
 
-    await succeed(started, 1000);
+    await succeed(started);
     const payment = await one<{ status: string; flag_reason: string | null }>(
       `select status, flag_reason from payments where id = $1`,
       [started.paymentId],
@@ -200,7 +172,7 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
     expect((await subscriptionRow(subId)).status).toBe("cancelled");
 
     // Money touched it, so it stays on the lister's list.
-    expect(await hideInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
+    expect(await hideInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
     const overview = await getBillingOverview(db, userId, clock);
     const rows = await listInvoices(db, overview.pool);
     expect(rows.find((r) => r.invoiceNumber === started.invoiceNumber)).toMatchObject({ status: "void", hasMoney: true });
@@ -208,21 +180,21 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
 
   it("cancels a renewal invoice without touching an active plan", async () => {
     const userId = await insertUser("inv_renew");
-    const first = await startMpesa(userId);
-    await succeed(first, 1000);
-    advance(PAST_STK_GUARD);
+    const first = await startCard(userId);
+    await succeed(first);
+    advance(PAST_CARD_GUARD);
     const { subscription_id: subId } = await invoiceRow(first.invoiceNumber);
     const before = await subscriptionRow(subId);
     expect(before.status).toBe("active");
 
-    const renewal = await startMpesa(userId);
-    advance(PAST_STK_GUARD);
-    expect(await cancelInvoice(mpesa, userId, renewal.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: false });
+    const renewal = await startCard(userId);
+    advance(PAST_CARD_GUARD);
+    expect(await cancelInvoice(card, userId, renewal.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: false });
     expect(await subscriptionRow(subId)).toEqual(before);
 
     // The paid invoice can be neither cancelled nor removed.
-    expect(await cancelInvoice(mpesa, userId, first.invoiceNumber)).toEqual({ ok: false, code: "not_cancellable" });
-    expect(await hideInvoice(mpesa, userId, first.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
+    expect(await cancelInvoice(card, userId, first.invoiceNumber)).toEqual({ ok: false, code: "not_cancellable" });
+    expect(await hideInvoice(card, userId, first.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
   });
 
   it("blocks cancelling during a recent card checkout", async () => {
@@ -235,7 +207,7 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
       [userId],
     );
 
-    advance(PAST_STK_GUARD);
+    advance(PAST_CARD_GUARD);
     expect(await cancelInvoice(card, userId, number)).toEqual({ ok: false, code: "in_progress" });
     advance(CARD_CANCEL_BLOCK_MINUTES * 60 * 1000);
     expect((await cancelInvoice(card, userId, number)).ok).toBe(true);
@@ -247,13 +219,13 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
 
   it("removes a void, never-paid invoice from the lister's list only", async () => {
     const userId = await insertUser("inv_hide");
-    const started = await startMpesa(userId);
-    expect(await hideInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
+    const started = await startCard(userId);
+    expect(await hideInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: false, code: "not_deletable" });
 
-    advance(PAST_STK_GUARD);
-    await cancelInvoice(mpesa, userId, started.invoiceNumber);
-    expect(await hideInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: true });
-    expect(await hideInvoice(mpesa, userId, started.invoiceNumber)).toEqual({ ok: true });
+    advance(PAST_CARD_GUARD);
+    await cancelInvoice(card, userId, started.invoiceNumber);
+    expect(await hideInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: true });
+    expect(await hideInvoice(card, userId, started.invoiceNumber)).toEqual({ ok: true });
     expect((await invoiceRow(started.invoiceNumber)).lister_hidden_at).toEqual(clock);
 
     const overview = await getBillingOverview(db, userId, clock);
@@ -262,7 +234,7 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
 
   it("keeps the database from hiding an invoice that isn't void", async () => {
     const userId = await insertUser("inv_check");
-    const started = await startMpesa(userId);
+    const started = await startCard(userId);
     await expect(
       client.query(`update invoices set lister_hidden_at = now() where invoice_number = $1`, [started.invoiceNumber]),
     ).rejects.toThrow(/invoices_hidden_only_void/);
@@ -277,14 +249,14 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
     const admin = await insertUser("inv_ag_admin", { id: agencyId, role: "admin" });
     const member = await insertUser("inv_ag_member", { id: agencyId, role: "member" });
     const stranger = await insertUser("inv_stranger");
-    const started = await startMpesa(admin, "t_inv_agency");
-    advance(PAST_STK_GUARD);
+    const started = await startCard(admin, "t_inv_agency");
+    advance(PAST_CARD_GUARD);
 
-    expect(await cancelInvoice(mpesa, member, started.invoiceNumber)).toEqual({ ok: false, code: "forbidden" });
-    expect(await cancelInvoice(mpesa, stranger, started.invoiceNumber)).toEqual({ ok: false, code: "not_found" });
-    expect(await hideInvoice(mpesa, stranger, started.invoiceNumber)).toEqual({ ok: false, code: "not_found" });
+    expect(await cancelInvoice(card, member, started.invoiceNumber)).toEqual({ ok: false, code: "forbidden" });
+    expect(await cancelInvoice(card, stranger, started.invoiceNumber)).toEqual({ ok: false, code: "not_found" });
+    expect(await hideInvoice(card, stranger, started.invoiceNumber)).toEqual({ ok: false, code: "not_found" });
     expect((await invoiceRow(started.invoiceNumber)).status).toBe("open");
 
-    expect(await cancelInvoice(mpesa, admin, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: true });
+    expect(await cancelInvoice(card, admin, started.invoiceNumber)).toEqual({ ok: true, subscriptionCancelled: true });
   });
 });

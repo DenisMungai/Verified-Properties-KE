@@ -14,19 +14,15 @@ import { cancelScheduledChange, keepListingsAfterDowngrade, scheduleDowngrade } 
 import { getCardDeps } from "@/lib/card";
 import { settleCardPayment } from "@/lib/card/settle-card";
 import { startCardPayment, type StartCardCode } from "@/lib/card/start-card-payment";
-import { maskPhone, normalizeKenyanPhone } from "@/lib/kenya";
 import { failureLogger } from "@/lib/log";
-import { getPaymentDeps } from "@/lib/mpesa";
-import { settleStkPayment } from "@/lib/mpesa/settle";
-import { startPlanPayment, type StartPaymentCode } from "@/lib/mpesa/start-payment";
 import { RateLimitUnavailableError } from "@/lib/rate-limit";
 import { requireLister } from "../listings/guard";
 
 /**
  * Billing Server Actions (prompts S5, S6, billing-cancel-delete-invoices). The client sends a plan
- * code, a phone, a payment id, an invoice number or listing ids only: never an amount, plan id,
- * subscription id or credit. Every action checks the
- * session and scopes what it reads or changes to the user's own pool.
+ * code, a payment id, an invoice number or listing ids only: never an amount, plan id,
+ * subscription id or credit. Every action checks the session and scopes what it reads or changes
+ * to the user's own pool.
  */
 
 const BILLING_PATH = "/account/billing";
@@ -39,44 +35,6 @@ const logFailure = failureLogger("billing");
 /* -------------------------------------------------------------------------- */
 /* Paying                                                                     */
 /* -------------------------------------------------------------------------- */
-
-export type StartPaymentActionResult =
-  | { ok: true; paymentId: string; invoiceNumber: string; amountKes: number; planName: string; paybill: string; maskedPhone: string }
-  | { ok: false; code: StartPaymentCode | "invalid" | "unavailable"; error: string; field?: "phone" };
-
-const mpesaInputSchema = z.object({
-  planCode: planCodeSchema,
-  phone: z.string().trim().min(9, { error: "Enter your M-Pesa number." }).max(20),
-});
-
-export async function startPlanPaymentAction(input: { planCode: string; phone: string }): Promise<StartPaymentActionResult> {
-  const user = await requireLister(BILLING_PATH);
-  const parsed = mpesaInputSchema.safeParse(input);
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    return { ok: false, code: "invalid", error: issue?.message ?? GENERIC_FAILURE, field: issue?.path[0] === "phone" ? "phone" : undefined };
-  }
-
-  try {
-    const result = await startPlanPayment(getPaymentDeps(), { userId: user.id, ...parsed.data });
-    if (!result.ok) {
-      return { ok: false, code: result.code, error: result.message, field: result.code === "invalid_phone" ? "phone" : undefined };
-    }
-    const phone = normalizeKenyanPhone(parsed.data.phone);
-    return {
-      ok: true,
-      paymentId: result.paymentId,
-      invoiceNumber: result.invoiceNumber,
-      amountKes: result.amountKes,
-      planName: result.planName,
-      paybill: result.paybill,
-      maskedPhone: phone ? maskPhone(phone.e164) : "your phone",
-    };
-  } catch (error) {
-    if (!(error instanceof RateLimitUnavailableError)) logFailure("start payment", error);
-    return { ok: false, code: "unavailable", error: GENERIC_FAILURE };
-  }
-}
 
 export type StartCardActionResult =
   | { ok: true; authorizationUrl: string }
@@ -101,8 +59,6 @@ export async function startCardPaymentAction(input: { planCode: string }): Promi
 /* Status polling (decision 6)                                                */
 /* -------------------------------------------------------------------------- */
 
-/** The route's after() should have settled a callback by now; past this the poll does it. */
-const STK_SETTLE_AFTER_MS = 10_000;
 /** At most one Paystack Verify per payment in this window. */
 const CARD_VERIFY_EVERY_MS = 5_000;
 
@@ -112,11 +68,7 @@ async function settleIfDue(paymentId: string, row: { method: string; status: str
   if (row.status !== "pending") return;
   const db = getDb();
   const now = Date.now();
-  if (row.method === "stk_push" && row.hasCallback) {
-    const at = await lastEventAt(db, paymentId, "stk_callback");
-    const deps = getPaymentDeps();
-    if (deps && at && now - at.getTime() > STK_SETTLE_AFTER_MS) await settleStkPayment(deps, paymentId);
-  } else if (row.method === "card") {
+  if (row.method === "card") {
     const at = await lastEventAt(db, paymentId, "card_verify");
     const deps = getCardDeps();
     if (deps && (!at || now - at.getTime() > CARD_VERIFY_EVERY_MS)) await settleCardPayment(deps, paymentId, "poll");

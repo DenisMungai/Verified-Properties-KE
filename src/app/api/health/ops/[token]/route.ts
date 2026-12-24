@@ -1,8 +1,8 @@
 import { connection } from "next/server";
 import { getDb } from "@/db";
-import { readJobHealth, readPushStats } from "@/db/queries/ops-health";
+import { readJobHealth } from "@/db/queries/ops-health";
 import { getServerEnv } from "@/lib/env";
-import { tokenMatches } from "@/lib/mpesa/callback-guard";
+import { tokenMatches } from "@/lib/secret-token";
 import { opsBody, runOpsChecks } from "@/lib/monitoring/rules";
 import { withTimeout } from "@/lib/monitoring/timeout";
 
@@ -20,7 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ tok
 
   const db = getDb();
   const result = await withTimeout(
-    runOpsChecks({ readJobs: (now) => readJobHealth(db, now), readPushStats: (now) => readPushStats(db, now) }, new Date()),
+    runOpsChecks({ readJobs: (now) => readJobHealth(db, now) }, new Date()),
     8_000,
   ).catch(() => null);
   if (!result) return Response.json({ status: "fail", checks: { database: "fail" } }, { status: 503, headers: NO_STORE });

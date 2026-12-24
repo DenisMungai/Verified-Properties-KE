@@ -1,27 +1,14 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { clientIpFrom } from "@/lib/client-ip";
 
 /**
- * Callback protection (prompt S5 decisions 3 and 4). Daraja callbacks are unsigned, so a route
- * accepts a request only with the secret path token and, where enforced, from an allowed IP.
- * Neither is enough alone: the Query API and exact invoice matching still decide.
+ * IP allowlisting for payment webhooks. A gateway's webhook is accepted only from an allowed
+ * address where the list is enforced; it is never enough on its own, since the signature over the
+ * raw body and exact invoice matching still decide.
  */
-
-/** Community-documented Safaricom callback ranges; not an official list. Confirm at go-live. */
-export const DEFAULT_SAFARICOM_RANGES = "196.201.212.0/24,196.201.213.0/24,196.201.214.0/24";
 
 export interface Cidr {
   base: number;
   mask: number;
-}
-
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value).digest();
-}
-
-/** Constant-time comparison; hashing first makes the lengths equal. */
-export function tokenMatches(given: string, expected: string): boolean {
-  return timingSafeEqual(digest(given), digest(expected));
 }
 
 function ipv4ToInt(ip: string): number | null {
@@ -46,7 +33,7 @@ export function normalizeIp(ip: string): string | null {
 }
 
 /** "a/b, c/d" -> CIDRs. A bare address means /32. Throws on anything malformed, naming `source`. */
-export function parseCidrs(list: string, source = "MPESA_CALLBACK_ALLOWED_IPS"): Cidr[] {
+export function parseCidrs(list: string, source = "PAYSTACK_WEBHOOK_ALLOWED_IPS"): Cidr[] {
   return list
     .split(",")
     .map((entry) => entry.trim())

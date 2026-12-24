@@ -1,16 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SAFARICOM_RANGES, ipAllowed, normalizeIp, parseCidrs, requestIp, tokenMatches } from "./callback-guard";
-
-describe("tokenMatches", () => {
-  it("accepts only the exact token", () => {
-    expect(tokenMatches("a".repeat(32), "a".repeat(32))).toBe(true);
-    expect(tokenMatches("a".repeat(31), "a".repeat(32))).toBe(false);
-    expect(tokenMatches("", "a".repeat(32))).toBe(false);
-  });
-});
+import { ipAllowed, normalizeIp, parseCidrs, requestIp } from "./cidr";
 
 describe("IP allowlist", () => {
-  const ranges = parseCidrs(DEFAULT_SAFARICOM_RANGES);
+  // The same three /24s the removed Safaricom default used, kept so the cases below are unchanged.
+  const ranges = parseCidrs("196.201.212.0/24,196.201.213.0/24,196.201.214.0/24");
 
   it("allows addresses inside the ranges", () => {
     expect(ipAllowed("196.201.214.200", ranges)).toBe(true);

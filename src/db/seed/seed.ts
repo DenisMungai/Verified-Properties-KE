@@ -29,7 +29,7 @@ import {
 } from "@/db/schema";
 import { ACTIVE_LISTING_STATUSES, DAY_MS } from "@/lib/billing/constants";
 import { nairobiDay } from "@/lib/stats/engagement";
-import { confirmPayment } from "@/lib/mpesa/confirm";
+import { confirmPayment } from "@/lib/payments/confirm";
 import { listerRoleFor } from "@/lib/roles";
 import { processAvatar, processImage, type ProcessedAvatarVariant, type ProcessedImage } from "@/lib/storage/image-processing";
 import { avatarVariantKeys, newAvatarBaseKey, newImageBaseKey, variantKeys } from "@/lib/storage/keys";

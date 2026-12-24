@@ -7,7 +7,7 @@ import { searchListings } from "@/db/queries/public-listings";
 import { insertStkPayment } from "@/db/queries/payments";
 import * as schema from "@/db/schema";
 import { preparePlanInvoice, resolvePurchase } from "@/lib/billing/prepare-invoice";
-import { confirmPayment } from "@/lib/mpesa/confirm";
+import { confirmPayment } from "@/lib/payments/confirm";
 import { DEFAULT_FILTERS } from "@/lib/search/params";
 import { createMemoryStore } from "@/test/memory-store";
 import { approveRequest, rejectRequest, requestChanges, suspendRequest, type DecisionDeps } from "./decisions";

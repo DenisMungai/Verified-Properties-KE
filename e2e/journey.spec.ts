@@ -11,7 +11,7 @@ import { one, sql } from "./support/db";
 import { expect, test, withFakeIp } from "./support/fixtures";
 import { ADMIN_STATE } from "./support/paths";
 import { makeListingPhotos } from "./support/photos";
-import { runJob, simulatePayment } from "./support/scripts";
+import { runJob } from "./support/scripts";
 import { cards, main, results } from "./support/ui";
 
 // Each step does real work over the Kenya-Frankfurt link (sign-ups, uploads, payments).
@@ -36,7 +36,7 @@ const agent = { name: `E2E Agent ${uniqueTag()}`, email: e2eEmail("agent") };
 const buyer = { name: "E2E Inquirer", email: e2eEmail("inquirer") };
 const listingTitle = `E2E ${uniqueTag()} 3-bedroom apartment in Lavington`;
 const SEARCH = "/properties?q=Nairobi&mode=rent";
-/** A made-up 07xx number per run: STK Push is rate-limited per phone, and runs must not share one. */
+/** A made-up 07xx number per run: it becomes the lister's contact number, so runs must not share one. */
 const PHONE = `07${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
 
 let agentPage: Page;
@@ -48,27 +48,38 @@ async function adminPage(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
-/** Starts an M-Pesa payment on the checkout page, settles it through the simulator, waits for success. */
-async function payWithMpesa(page: Page, userEmail: string): Promise<void> {
-  const form = main(page).locator("form");
-  const phone = form.getByRole("textbox", { name: "M-Pesa number" });
-  await phone.fill(PHONE);
+/**
+ * Pays the checkout page's selected plan. Paying itself now happens on Paystack's hosted page,
+ * which a test cannot drive, so the invoice the checkout opens is settled the way an off-platform
+ * payment is: a billing admin records it. That exercises the same confirmation code —
+ * `confirmPayment`, one transaction, listings and badge restored — as a gateway callback does.
+ */
+async function payOpenInvoice(page: Page, browser: Browser, userEmail: string): Promise<void> {
   const started = new Date();
-  await form.getByRole("button", { name: /^Pay KSh .* with M-Pesa$/ }).click();
-  await expect(main(page).getByText("Check your phone")).toBeVisible();
+  await main(page).locator("form").getByRole("button", { name: /^Pay KSh / }).click();
 
-  const payment = await one<{ checkout_request_id: string }>(
-    `select p.checkout_request_id
-       from payments p
-       join invoices i on i.id = p.invoice_id
+  const invoice = await one<{ invoice_number: string; amount_kes: number }>(
+    `select i.invoice_number, i.amount_kes
+       from invoices i
        join subscriptions s on s.id = i.subscription_id
        join users u on u.id = s.owner_user_id
-      where u.email = $1 and p.created_at >= $2 and p.checkout_request_id is not null
-      order by p.created_at desc limit 1`,
-    [userEmail, new Date(started.getTime() - 5_000)],
+      where u.email = $1 and i.created_at >= $2
+      order by i.created_at desc limit 1`,
+    [userEmail, new Date(started.getTime() - 60_000)],
   );
-  simulatePayment(payment.checkout_request_id);
-  await expect(main(page).getByText("Payment received")).toBeVisible({ timeout: 60_000 });
+
+  const admin = await adminPage(browser);
+  try {
+    await gotoReady(admin, "/admin/billing/record");
+    const form = main(admin).locator("form");
+    await form.getByRole("textbox", { name: "Invoice number" }).fill(invoice.invoice_number);
+    await form.getByRole("textbox", { name: "M-Pesa receipt" }).fill(`E2E${uniqueTag().slice(0, 7).toUpperCase()}`);
+    await form.getByRole("textbox", { name: "Amount paid (KES)" }).fill(String(invoice.amount_kes));
+    await form.getByRole("button", { name: "Record and activate" }).click();
+    await expect(main(admin).getByText(invoice.invoice_number)).toBeVisible({ timeout: 60_000 });
+  } finally {
+    await admin.close();
+  }
 }
 
 interface RankedCard {
@@ -131,7 +142,7 @@ test("3. an agent signs up, pays for Starter, creates a listing and submits it",
   await gotoReady(page, "/pricing");
   await main(page).getByRole("link", { name: "Choose Starter" }).click();
   await expect(page).toHaveURL(/\/account\/billing\/checkout\?plan=starter/);
-  await payWithMpesa(page, agent.email);
+  await payOpenInvoice(page, browser, agent.email);
   const plan = await one<{ status: string }>(
     `select s.status::text as status from subscriptions s join users u on u.id = s.owner_user_id
       where u.email = $1 and s.kind = 'listing'`,
@@ -243,7 +254,7 @@ test("5. the agent pays for verification, is approved and ranks with the verifie
   await gotoReady(page, "/account/verification");
   await main(page).getByRole("link", { name: /verif/i }).filter({ hasText: /KSh|start|get|pay/i }).first().click();
   await expect(page).toHaveURL(/checkout\?plan=verification/);
-  await payWithMpesa(page, agent.email);
+  await payOpenInvoice(page, browser, agent.email);
   await gotoReady(page, "/account/verification");
   const inputs = main(page).locator('input[type="file"][aria-label^="Add a file for"]');
   const labels = await inputs.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));

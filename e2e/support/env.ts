@@ -94,12 +94,6 @@ export function e2eProcessEnv(): NodeJS.ProcessEnv {
     NEXT_PUBLIC_APP_URL: E2E_ORIGIN,
     NEXT_DIST_DIR: E2E_DIST_DIR,
     // M-Pesa simulator: no Daraja credentials, callbacks to the e2e server, no IP allowlist.
-    MPESA_CONSUMER_KEY: "",
-    MPESA_CONSUMER_SECRET: "",
-    MPESA_PASSKEY: "",
-    MPESA_CALLBACK_BASE_URL: E2E_ORIGIN,
-    MPESA_CALLBACK_ALLOWED_IPS: "",
-    MPESA_CALLBACK_TOKEN: process.env.MPESA_CALLBACK_TOKEN || "e2e-callback-token-not-a-secret-0000",
     // Local disk storage, in-memory rate limits, emails printed to the log.
     STORAGE_S3_ENDPOINT: "",
     STORAGE_ACCESS_KEY_ID: "",

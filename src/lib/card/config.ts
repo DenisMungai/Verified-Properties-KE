@@ -1,5 +1,5 @@
 import type { ServerEnv } from "@/lib/env";
-import { parseCidrs, type Cidr } from "@/lib/mpesa/callback-guard";
+import { parseCidrs, type Cidr } from "@/lib/payments/cidr";
 
 /**
  * Card payments through Paystack (prompt S6 decisions 14 and 17).

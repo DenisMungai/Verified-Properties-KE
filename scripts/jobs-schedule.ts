@@ -12,7 +12,7 @@ import { Client } from "@upstash/qstash";
 import { parseServerEnv } from "../src/lib/env";
 import { JOB_RETRIES, JOB_SCHEDULES, JOBS_PATH, SCHEDULE_ID_PREFIX, scheduleBaseUrl, scheduleIdFor } from "../src/lib/jobs/schedules";
 import { JOB_NAMES } from "../src/lib/jobs/types";
-import { parseArgs, run } from "./lib/mpesa-script";
+import { parseArgs, run } from "./lib/script";
 
 run("jobs-schedule", async () => {
   const env = parseServerEnv(process.env);

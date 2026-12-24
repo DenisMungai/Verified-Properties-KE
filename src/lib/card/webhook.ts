@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { findPaymentByProviderReference, recordPaymentEvent } from "@/db/queries/payments";
-import { ipAllowed, requestIp } from "@/lib/mpesa/callback-guard";
-import { readRawBody } from "@/lib/mpesa/callback-request";
+import { readRawBody } from "@/lib/payments/body";
+import { ipAllowed, requestIp } from "@/lib/payments/cidr";
 import type { CardDeps } from "./deps";
 import { paystackSignatureValid } from "./signature";
 

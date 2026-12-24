@@ -69,7 +69,7 @@ describe("paystack gateway", () => {
     return vi.fn<typeof fetch>(async () => new Response(body, { status, headers: { "content-type": "application/json" } }));
   }
 
-  it("initialises a KES card transaction in cents with our reference and callback", async () => {
+  it("initialises a KES transaction in cents, for card and M-Pesa, with our reference and callback", async () => {
     const fetchImpl = respond(
       200,
       JSON.stringify({ status: true, data: { authorization_url: "https://checkout.paystack.com/x1", access_code: "x1", reference: "VPKC-r" } }),
@@ -90,7 +90,7 @@ describe("paystack gateway", () => {
       amount: "250000",
       currency: "KES",
       reference: "VPKC-r",
-      channels: ["card"],
+      channels: ["card", "mobile_money"],
     });
   });
 

@@ -72,7 +72,7 @@ export function createPaystackGateway(
             currency: "KES",
             reference: request.reference,
             callback_url: request.callbackUrl,
-            channels: ["card"],
+            channels: ["card", "mobile_money"],
             metadata: JSON.stringify(request.metadata),
           }),
           signal: AbortSignal.timeout(TIMEOUT_MS),

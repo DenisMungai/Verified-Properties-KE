@@ -2,12 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CircleAlert, CircleCheck, Clock, Smartphone } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock } from "lucide-react";
 import { getPaymentStatusAction } from "@/app/account/billing/actions";
 import { Button, Spinner, buttonClasses } from "@/components/ui";
 import type { PaymentView } from "@/lib/billing/payment-view";
 import { formatKes } from "@/lib/format";
-import { PaybillInstructions } from "./PaybillInstructions";
 
 /** Poll every 3 s for up to 2 minutes (prompt S6 decision 6). */
 const POLL_MS = 3_000;
@@ -17,14 +16,9 @@ type Shown = PaymentView["state"] | "timed_out" | "not_found";
 
 export interface PaymentStatusPanelProps {
   paymentId: string;
-  method: PaymentView["method"];
   invoiceNumber: string;
   planName: string;
   amountKes: number;
-  /** "+254 7•• ••• 678" for M-Pesa. */
-  maskedPhone?: string;
-  /** The Paybill for the timed-out fallback; null when M-Pesa is not set up. */
-  paybill: string | null;
   /** Back to the form with the same plan. */
   onRetry?: () => void;
   retryHref?: string;
@@ -39,14 +33,11 @@ const COPY: Record<Exclude<Shown, "waiting">, Copy> = {
   },
   failed: {
     title: "The payment didn't go through",
-    body: (p) =>
-      p.method === "card"
-        ? "Your bank declined the card, or the payment wasn't finished. Nothing was charged."
-        : "M-Pesa reported a problem, such as a wrong PIN or a low balance. Nothing was charged.",
+    body: () => "The payment was declined or wasn't finished. Nothing was charged.",
   },
   cancelled: {
     title: "The payment didn't go through",
-    body: (p) => (p.method === "card" ? "The card payment wasn't completed." : "The request was cancelled on your phone."),
+    body: () => "The payment wasn't completed.",
   },
   flagged: {
     title: "We received a payment we need to check",
@@ -61,11 +52,8 @@ const COPY: Record<Exclude<Shown, "waiting">, Copy> = {
     body: () => "Our team checked it and added extra days to your plan instead. See your billing page for the new date.",
   },
   timed_out: {
-    title: (p) => (p.method === "card" ? "Still waiting for your bank" : "Still waiting for M-Pesa"),
-    body: (p) =>
-      p.method === "card"
-        ? "We haven't had a final answer yet. If you finished paying, check again in a moment."
-        : "We haven't heard back yet. If you didn't get the prompt, pay by Paybill below, then check again. If you already paid, check again in a moment.",
+    title: "Still waiting for a final answer",
+    body: () => "We haven't had a final answer yet. If you finished paying, check again in a moment.",
   },
   not_found: {
     title: "We couldn't find that payment",
@@ -74,7 +62,7 @@ const COPY: Record<Exclude<Shown, "waiting">, Copy> = {
 };
 
 export function PaymentStatusPanel(props: PaymentStatusPanelProps) {
-  const { paymentId, method, planName, amountKes, maskedPhone, paybill, invoiceNumber, onRetry, retryHref } = props;
+  const { paymentId, planName, amountKes, invoiceNumber, onRetry, retryHref } = props;
   const [shown, setShown] = useState<Shown>("waiting");
   const [view, setView] = useState<PaymentView | null>(null);
   const [checking, setChecking] = useState(false);
@@ -140,11 +128,8 @@ export function PaymentStatusPanel(props: PaymentStatusPanelProps) {
     ) : null;
 
   let icon = <Spinner className="size-5 text-emerald-600" />;
-  let title = method === "card" ? "Confirming your card payment" : "Check your phone";
-  let body =
-    method === "card"
-      ? `We're confirming your payment of ${amount} for ${planName} with your bank. This takes a few seconds.`
-      : `Enter your M-Pesa PIN on ${maskedPhone ?? "your phone"} to pay ${amount} for ${planName}.`;
+  let title = "Confirming your payment";
+  let body = `We're confirming your payment of ${amount} for ${planName} with Paystack. This takes a few seconds.`;
   if (shown !== "waiting") {
     const copy = COPY[shown];
     title = typeof copy.title === "function" ? copy.title(props) : copy.title;
@@ -157,8 +142,6 @@ export function PaymentStatusPanel(props: PaymentStatusPanelProps) {
       ) : (
         <CircleAlert className="size-5 text-danger" />
       );
-  } else if (method === "mpesa") {
-    icon = <Smartphone className="size-5 text-emerald-600" />;
   }
 
   return (
@@ -175,17 +158,6 @@ export function PaymentStatusPanel(props: PaymentStatusPanelProps) {
           <p className="text-small text-slate-600 tabular">Invoice {invoiceNumber}</p>
         </div>
       </div>
-
-      {shown === "waiting" && method === "mpesa" && (
-        <p className="flex items-center gap-2 text-small text-slate-600">
-          <Spinner />
-          Waiting for M-Pesa to confirm…
-        </p>
-      )}
-
-      {shown === "timed_out" && method === "mpesa" && paybill && (
-        <PaybillInstructions paybill={paybill} invoiceNumber={invoiceNumber} amountKes={amountKes} />
-      )}
 
       <div className="flex flex-col gap-3 sm:flex-row">
         {shown === "confirmed" && (

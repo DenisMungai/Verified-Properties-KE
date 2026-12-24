@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ping = vi.fn<() => Promise<void>>();
 const jobs = vi.fn();
-const pushes = vi.fn();
 let opsToken: string | undefined = "t".repeat(32);
 
 vi.mock("next/server", () => ({ connection: async () => undefined }));
@@ -11,7 +10,6 @@ vi.mock("@/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/db/queries/ops-health", () => ({
   pingDatabase: () => ping(),
   readJobHealth: () => jobs(),
-  readPushStats: () => pushes(),
 }));
 vi.mock("@/lib/env", () => ({ getServerEnv: () => ({ OPS_HEALTH_TOKEN: opsToken }) }));
 
@@ -37,7 +35,6 @@ describe("GET /api/health/ops/[token]", () => {
   beforeEach(() => {
     opsToken = "t".repeat(32);
     jobs.mockResolvedValue(new Map());
-    pushes.mockResolvedValue({ pushes: 0, missing: 0 });
   });
 
   it("404s with no body for a wrong or missing token, or when no token is configured", async () => {
@@ -55,15 +52,8 @@ describe("GET /api/health/ops/[token]", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       status: "ok",
-      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_callbacks: "ok" },
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok" },
     });
-  });
-
-  it("returns 503 naming payment_callbacks when callbacks stall", async () => {
-    pushes.mockResolvedValue({ pushes: 3, missing: 2 });
-    const res = await call("t".repeat(32));
-    expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ status: "fail", checks: { payment_callbacks: "fail" } });
   });
 
   it("returns 503 naming only the database when reads fail", async () => {

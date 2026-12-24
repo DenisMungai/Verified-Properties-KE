@@ -18,8 +18,8 @@ import type { JobDeps, JobResult } from "./types";
  * Nightly reconciliation (plan v2.0 §4 "Payment security"; prompt S9 decision 12). Read-only
  * checks of paid invoices against confirmed payments; the report is one append-only
  * `reconciliation` payment event (ids and counts only) that S10 shows to billing admins. The
- * previous Nairobi day's confirmed totals are included for a hand check against the M-Pesa
- * statement, which Daraja's standard APIs don't provide.
+ * previous Nairobi day's confirmed totals are included for a hand check against the gateway's
+ * own settlement report.
  */
 
 export const RECONCILIATION_WINDOW_DAYS = 35;

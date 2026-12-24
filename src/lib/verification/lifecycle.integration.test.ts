@@ -12,7 +12,7 @@ import type { EmailMessage } from "@/lib/email/send";
 import { runRenewalReminders } from "@/lib/jobs/renewal-reminders";
 import type { JobDeps } from "@/lib/jobs/types";
 import { runVerificationLifecycle } from "@/lib/jobs/verification-lifecycle";
-import { confirmPayment } from "@/lib/mpesa/confirm";
+import { confirmPayment } from "@/lib/payments/confirm";
 import { POLICIES, checkRateLimits, createMemoryLimiter, rateLimitKey } from "@/lib/rate-limit";
 import type { SmsMessage, SmsTransport } from "@/lib/sms/send";
 import { nairobiDay } from "@/lib/stats/engagement";
@@ -90,7 +90,6 @@ describe.skipIf(!url)("verification lifecycle (integration)", { timeout: 120_000
       },
       appUrl: "https://app.example",
       sms,
-      payments: null,
       card: null,
       storage: { public: createMemoryStore(), private: store },
       batchSize: 1000,

@@ -2,7 +2,8 @@ import "server-only";
 import { aliasedTable, and, asc, count, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { agencies, billingAuditLog, invoices, paymentEvents, payments, plans, subscriptions, users } from "@/db/schema";
-import { parseC2b, wholeKes } from "@/lib/mpesa/payloads";
+import { wholeKes } from "@/lib/payments/amount";
+import { parseC2b } from "@/lib/payments/history";
 import type { BillingSearch } from "@/lib/validation/billing-admin";
 import { unresolvedPaybillEvent } from "./reconciliation";
 

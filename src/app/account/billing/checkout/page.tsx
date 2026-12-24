@@ -8,7 +8,6 @@ import { Skeleton, buttonClasses } from "@/components/ui";
 import { getDb } from "@/db";
 import { getActivePlans } from "@/db/queries/billing";
 import { getBillingOverview } from "@/db/queries/billing-page";
-import { getListerProfile } from "@/db/queries/lister-profiles";
 import { paidAmountCovering, type Plan } from "@/db/queries/payments";
 import { getVerificationSubscription } from "@/db/queries/verification";
 import { checkoutOption } from "@/lib/billing/plan-change";
@@ -16,7 +15,6 @@ import { planFitsPool, planTerms } from "@/lib/billing/prepare-invoice";
 import { checkoutPath } from "@/lib/billing/receipt-path";
 import { cardPaymentsEnabled } from "@/lib/card";
 import { formatNairobiDate } from "@/lib/format";
-import { getMpesaSettings } from "@/lib/mpesa";
 import { single, type SearchParams } from "@/lib/search-params";
 import { checkVerificationPurchase, VERIFICATION_PURCHASE_MESSAGES } from "@/lib/verification/purchase";
 import { requireLister } from "../../listings/guard";
@@ -24,16 +22,12 @@ import { requireLister } from "../../listings/guard";
 export const metadata: Metadata = { title: "Choose a plan" };
 
 /** "+254712345678" -> "0712 345 678" for the phone field. */
-function localPhone(e164: string | null | undefined): string {
-  const match = e164 ? /^\+254(\d{3})(\d{3})(\d{3})$/.exec(e164) : null;
-  return match ? `0${match[1]} ${match[2]} ${match[3]}` : "";
-}
 
 /**
  * `?plan=verification` (prompt S12 decision 4): the verification add-on on its own. Paying opens
  * a review; the server re-checks eligibility and prices it from `plans` when the payment starts.
  */
-async function VerificationCheckout({ userId, plan, phone }: { userId: string; plan: Plan; phone: string }) {
+async function VerificationCheckout({ userId, plan }: { userId: string; plan: Plan }) {
   const db = getDb();
   const now = new Date();
   const eligible = await checkVerificationPurchase(db, userId, now);
@@ -47,9 +41,7 @@ async function VerificationCheckout({ userId, plan, phone }: { userId: string; p
       </div>
     );
   }
-  const mpesa = getMpesaSettings();
-  const cardsEnabled = cardPaymentsEnabled();
-  if (!mpesa && !cardsEnabled) {
+  if (!cardPaymentsEnabled()) {
     return <FormAlert state={{ formError: "Payments are not set up yet. Please try again later." }} />;
   }
   const live = await getVerificationSubscription(db, userId);
@@ -67,10 +59,6 @@ async function VerificationCheckout({ userId, plan, phone }: { userId: string; p
       <CheckoutForm
         options={[option]}
         defaultCode={option.code}
-        defaultPhone={phone}
-        mpesaEnabled={mpesa !== null}
-        cardsEnabled={cardsEnabled}
-        paybill={mpesa?.shortcode ?? null}
       />
       <Link href="/account/verification" className="inline-flex min-h-control items-center self-start text-small font-medium text-emerald-700 underline underline-offset-4 hover:text-ink">
         What verification checks
@@ -90,15 +78,10 @@ async function Checkout({ searchParams }: { searchParams: SearchParams }) {
   if (requestedCode) {
     const verification = (await getActivePlans(db, "verification")).find((plan) => plan.code === requestedCode);
     if (verification) {
-      const profile = await getListerProfile(db, user.id);
-      return <VerificationCheckout userId={user.id} plan={verification} phone={localPhone(profile?.phone)} />;
+      return <VerificationCheckout userId={user.id} plan={verification} />;
     }
   }
-  const [overview, plans, profile] = await Promise.all([
-    getBillingOverview(db, user.id, now),
-    getActivePlans(db, "listing"),
-    getListerProfile(db, user.id),
-  ]);
+  const [overview, plans] = await Promise.all([getBillingOverview(db, user.id, now), getActivePlans(db, "listing")]);
 
   if (!overview.canManage) {
     return (
@@ -106,9 +89,7 @@ async function Checkout({ searchParams }: { searchParams: SearchParams }) {
     );
   }
 
-  const mpesa = getMpesaSettings();
-  const cardsEnabled = cardPaymentsEnabled();
-  if (!mpesa && !cardsEnabled) {
+  if (!cardPaymentsEnabled()) {
     return <FormAlert state={{ formError: "Payments are not set up yet. Please try again later." }} />;
   }
 
@@ -143,10 +124,6 @@ async function Checkout({ searchParams }: { searchParams: SearchParams }) {
       <CheckoutForm
         options={options}
         defaultCode={defaultCode}
-        defaultPhone={localPhone(profile?.phone)}
-        mpesaEnabled={mpesa !== null}
-        cardsEnabled={cardsEnabled}
-        paybill={mpesa?.shortcode ?? null}
       />
       <Link href="/pricing" className="inline-flex min-h-control items-center self-start text-small font-medium text-emerald-700 underline underline-offset-4 hover:text-ink">
         Compare plans

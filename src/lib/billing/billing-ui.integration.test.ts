@@ -7,6 +7,7 @@ import { getBillingOverview, getCardPaymentForUser, getPaymentStatusForUser, lis
 import { receiptForUser } from "@/db/queries/receipts";
 import { runNotifications } from "@/lib/jobs/notifications";
 import type { JobDeps } from "@/lib/jobs/types";
+import { CARD_CANCEL_BLOCK_MINUTES } from "./constants";
 import { sendPaymentReceipt } from "./receipts";
 import * as schema from "@/db/schema";
 import { cardSettingsFor } from "@/lib/card/config";
@@ -17,18 +18,13 @@ import { startCardPayment } from "@/lib/card/start-card-payment";
 import { handleCardWebhook } from "@/lib/card/webhook";
 import type { EmailMessage } from "@/lib/email/send";
 import { parseServerEnv } from "@/lib/env";
-import { mpesaSettingsFor } from "@/lib/mpesa/config";
-import type { PaymentDeps } from "@/lib/mpesa/deps";
-import { recordStkCallback, settleStkPayment } from "@/lib/mpesa/settle";
-import { startPlanPayment } from "@/lib/mpesa/start-payment";
 import { createMemoryLimiter } from "@/lib/rate-limit";
 import { createFakeCardGateway, type FakeCardGateway } from "@/test/fake-card-gateway";
-import { createFakeDaraja } from "@/test/fake-daraja";
 import { cancelScheduledChange, keepListingsAfterDowngrade, scheduleDowngrade } from "./plan-schedule";
 
 /**
  * S6 billing against the Neon test branch: plan changes, downgrade scheduling, the keep choice,
- * receipts, status ownership and card payments, with fake Daraja and card gateways and a movable
+ * receipts, status ownership and card payments, with a fake Paystack gateway and a movable
  * clock. Each test runs in a transaction that is rolled back. Plan codes (t_ui_*) are unique to
  * this suite because suites run in parallel against the same unique indexes.
  */
@@ -41,10 +37,8 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
   const db = drizzle({ client, schema }) as unknown as DbExecutor;
   let clock: Date;
   let emails: EmailMessage[];
-  let mpesa: PaymentDeps;
   let card: CardDeps;
   let gateway: FakeCardGateway;
-  let receiptN = 0;
   let failEmails = 0;
 
   beforeAll(async () => {
@@ -63,8 +57,6 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     failEmails = 0;
     const env = parseServerEnv({
       DATABASE_URL: "postgres://unused",
-      MPESA_CALLBACK_TOKEN: "x".repeat(32),
-      MPESA_CALLBACK_BASE_URL: "https://pay.example",
       PAYSTACK_SECRET_KEY: SECRET,
     });
     const core = {
@@ -83,7 +75,6 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
       },
       appUrl: "https://app.example",
     };
-    mpesa = { ...core, daraja: createFakeDaraja(), settings: mpesaSettingsFor(env, "test")!, sleep: async () => {} };
     gateway = createFakeCardGateway();
     card = { ...core, gateway, settings: cardSettingsFor(env, "test")! };
   });
@@ -147,31 +138,16 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
   const planId = async (code: string) => (await one<{ id: string }>(`select id from plans where code = $1`, [code])).id;
   const statusOf = async (id: string) => (await one<{ status: string }>(`select status from properties where id = $1`, [id])).status;
 
-  /** Starts an M-Pesa payment and settles a successful callback for `amount`. */
-  async function payMpesa(userId: string, planCode: string, amount: number) {
-    const started = await startPlanPayment(mpesa, { userId, planCode, phone: "0712345678" });
+  /** Starts a Paystack checkout and settles it as paid for `amount`. */
+  async function pay(userId: string, planCode: string, amount: number) {
+    const started = await startCardPayment(card, { userId, email: `${userId}@ui.test`, planCode });
     if (!started.ok) throw new Error(`start failed: ${started.code}`);
-    receiptN += 1;
-    const payload = {
-      Body: {
-        stkCallback: {
-          MerchantRequestID: "m",
-          CheckoutRequestID: started.checkoutRequestId,
-          ResultCode: 0,
-          ResultDesc: "ok",
-          CallbackMetadata: {
-            Item: [
-              { Name: "Amount", Value: amount },
-              { Name: "MpesaReceiptNumber", Value: `UIR${String(receiptN).padStart(7, "0")}` },
-            ],
-          },
-        },
-      },
-    };
-    await recordStkCallback(mpesa, { payload, sourceIp: null });
-    const outcome = await settleStkPayment(mpesa, started.paymentId);
-    clock = new Date(clock.getTime() + 120_000); // past the 90 s in-flight guard
-    return { started, outcome };
+    const init = gateway.inits[gateway.inits.length - 1];
+    gateway.verifyResults.set(init.reference, { amountMinor: amount * 100 });
+    const outcome = await settleCardPayment(card, started.paymentId, "return");
+    clock = new Date(clock.getTime() + CARD_CANCEL_BLOCK_MINUTES * 60_000 + 60_000); // past the in-flight guard
+    // `amountKes` is what the server priced the invoice at, read back from the checkout it opened.
+    return { started, outcome, reference: init.reference, amountKes: init.amountKes };
   }
 
   /* ---------------------------------------------------------------------- */
@@ -180,11 +156,11 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("upgrades at once with unused days credited, and restores listings paused for the limit", async () => {
     const userId = await insertUser("ui_upgrade");
-    await payMpesa(userId, "t_ui_starter", 1000);
+    await pay(userId, "t_ui_starter", 1000);
     const paused = await insertListing(userId, "paused", 1, "over_plan_limit");
     clock = new Date((await subscriptionOf(userId)).current_period_end!.getTime() - 15 * DAY);
 
-    const { started, outcome } = await payMpesa(userId, "t_ui_pro", 3000);
+    const { started, outcome } = await pay(userId, "t_ui_pro", 3000);
     expect(started.kind).toBe("upgrade");
     expect(outcome).toMatchObject({ outcome: "confirmed" });
     const sub = await subscriptionOf(userId);
@@ -196,9 +172,9 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("stacks a renewal and sends one receipt email to the owner, none on a replay", async () => {
     const userId = await insertUser("ui_renew");
-    const first = await payMpesa(userId, "t_ui_starter", 1000);
+    const first = await pay(userId, "t_ui_starter", 1000);
     const end = (await subscriptionOf(userId)).current_period_end!;
-    await payMpesa(userId, "t_ui_starter", 1000);
+    await pay(userId, "t_ui_starter", 1000);
     expect((await subscriptionOf(userId)).current_period_end!.getTime()).toBe(end.getTime() + 30 * DAY);
 
     expect(emails).toHaveLength(2);
@@ -207,14 +183,14 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     expect(emails[0].text).toContain("Paid with: M-Pesa UIR");
     expect(emails[0].text).toContain(`https://app.example/account/billing/receipts/${first.started.invoiceNumber}`);
 
-    expect(await settleStkPayment(mpesa, first.started.paymentId)).toEqual({ outcome: "already_confirmed" });
+    expect(await settleCardPayment(card, first.started.paymentId, "webhook")).toEqual({ outcome: "already_confirmed" });
     expect(emails).toHaveLength(2);
   });
 
   it("records a failed receipt, never sends it twice, and the notifications job retries it (S16)", async () => {
     const userId = await insertUser("ui_receipt_retry");
     failEmails = 1;
-    const { started, outcome } = await payMpesa(userId, "t_ui_starter", 1000);
+    const { started, outcome } = await pay(userId, "t_ui_starter", 1000);
     // The payment is confirmed even though the receipt email failed.
     expect(outcome).toMatchObject({ outcome: "confirmed" });
     expect(emails).toHaveLength(0);
@@ -226,10 +202,10 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     expect(await row()).toEqual({ status: "failed", attempts: 1, last_error: "ResendDown" });
 
     // A second send for the same payment (a replay) claims nothing and sends nothing.
-    expect(await sendPaymentReceipt(mpesa, started.paymentId)).toBe(0);
+    expect(await sendPaymentReceipt(card, started.paymentId)).toBe(0);
     expect(emails).toHaveLength(0);
 
-    const jobDeps = { ...mpesa, sms: async () => ({ status: "not_configured" }), payments: null, card: null, storage: null } as unknown as JobDeps;
+    const jobDeps = { ...card, sms: async () => ({ status: "not_configured" }), payments: null, card: null, storage: null } as unknown as JobDeps;
     // Not before the 10-minute backoff.
     expect((await runNotifications(jobDeps)).counts.retriesDue ?? 0).toBe(0);
     clock = new Date(clock.getTime() + 11 * 60_000);
@@ -247,9 +223,9 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("restarts a lapsed subscription on another plan from the payment, without credit", async () => {
     const userId = await insertUser("ui_restart");
-    await payMpesa(userId, "t_ui_starter", 1000);
+    await pay(userId, "t_ui_starter", 1000);
     clock = new Date(clock.getTime() + 40 * DAY);
-    const { started } = await payMpesa(userId, "t_ui_pro", 3000);
+    const { started } = await pay(userId, "t_ui_pro", 3000);
     expect(started.kind).toBe("restart");
     const sub = await subscriptionOf(userId);
     expect(sub.plan_id).toBe(await planId("t_ui_pro"));
@@ -262,24 +238,24 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("schedules a downgrade for the period end, cancels it, and renews on the lower plan", async () => {
     const userId = await insertUser("ui_down");
-    await payMpesa(userId, "t_ui_pro", 3000);
+    await pay(userId, "t_ui_pro", 3000);
     const periodEnd = (await subscriptionOf(userId)).current_period_end!;
 
-    expect(await startPlanPayment(mpesa, { userId, planCode: "t_ui_starter", phone: "0712345678" })).toMatchObject({
+    expect(await startCardPayment(card, { userId, email: `${userId}@ui.test`, planCode: "t_ui_starter" })).toMatchObject({
       ok: false,
       code: "use_schedule",
     });
-    expect(await scheduleDowngrade(mpesa, userId, "t_ui_starter")).toEqual({ ok: true, changeAt: periodEnd });
+    expect(await scheduleDowngrade(card, userId, "t_ui_starter")).toEqual({ ok: true, changeAt: periodEnd });
     expect(await subscriptionOf(userId)).toMatchObject({ scheduled_plan_id: await planId("t_ui_starter"), scheduled_change_at: periodEnd });
 
-    expect(await cancelScheduledChange(mpesa, userId)).toMatchObject({ ok: true });
+    expect(await cancelScheduledChange(card, userId)).toMatchObject({ ok: true });
     expect((await subscriptionOf(userId)).scheduled_plan_id).toBeNull();
-    expect(await cancelScheduledChange(mpesa, userId)).toMatchObject({ ok: false, code: "nothing_scheduled" });
+    expect(await cancelScheduledChange(card, userId)).toMatchObject({ ok: false, code: "nothing_scheduled" });
 
-    await scheduleDowngrade(mpesa, userId, "t_ui_starter");
-    const { started } = await payMpesa(userId, "t_ui_starter", 1000);
-    expect(started.kind).toBe("renew");
-    expect(started.amountKes).toBe(1000);
+    await scheduleDowngrade(card, userId, "t_ui_starter");
+    const paid = await pay(userId, "t_ui_starter", 1000);
+    expect(paid.started.kind).toBe("renew");
+    expect(paid.amountKes).toBe(1000);
     const sub = await subscriptionOf(userId);
     // Renewed early: Pro until the change date, Starter from then on.
     expect(sub.plan_id).toBe(await planId("t_ui_pro"));
@@ -293,13 +269,13 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("after the change date, lets the lister choose which listings stay live", async () => {
     const userId = await insertUser("ui_keep");
-    await payMpesa(userId, "t_ui_pro", 3000);
+    await pay(userId, "t_ui_pro", 3000);
     const ids = [];
     for (let i = 0; i < 4; i++) ids.push(await insertListing(userId, "published", i + 1));
     const inReview = await insertListing(userId, "pending_review", 0);
-    await scheduleDowngrade(mpesa, userId, "t_ui_starter");
+    await scheduleDowngrade(card, userId, "t_ui_starter");
 
-    expect(await keepListingsAfterDowngrade(mpesa, userId, [ids[0]])).toMatchObject({ ok: false, code: "not_over_limit" });
+    expect(await keepListingsAfterDowngrade(card, userId, [ids[0]])).toMatchObject({ ok: false, code: "not_over_limit" });
     clock = new Date((await subscriptionOf(userId)).scheduled_change_at!.getTime() + DAY);
 
     const overview = await getBillingOverview(db, userId, clock);
@@ -308,10 +284,10 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
     const stranger = await insertUser("ui_keep_other");
     const foreign = await insertListing(stranger, "published", 1);
-    expect(await keepListingsAfterDowngrade(mpesa, userId, [ids[0], foreign])).toMatchObject({ ok: false, code: "invalid_choice" });
-    expect(await keepListingsAfterDowngrade(mpesa, userId, ids)).toMatchObject({ ok: false, code: "invalid_choice" });
+    expect(await keepListingsAfterDowngrade(card, userId, [ids[0], foreign])).toMatchObject({ ok: false, code: "invalid_choice" });
+    expect(await keepListingsAfterDowngrade(card, userId, ids)).toMatchObject({ ok: false, code: "invalid_choice" });
 
-    expect(await keepListingsAfterDowngrade(mpesa, userId, [ids[1], ids[3], inReview])).toMatchObject({ ok: true });
+    expect(await keepListingsAfterDowngrade(card, userId, [ids[1], ids[3], inReview])).toMatchObject({ ok: true });
     expect(await statusOf(ids[1])).toBe("published");
     expect(await statusOf(ids[3])).toBe("published");
     expect(await statusOf(inReview)).toBe("pending_review");
@@ -324,14 +300,14 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
   it("sends listings in review back to draft rather than pausing them", async () => {
     const userId = await insertUser("ui_keep_review");
-    await payMpesa(userId, "t_ui_pro", 3000);
+    await pay(userId, "t_ui_pro", 3000);
     const live = [];
     for (let i = 0; i < 3; i++) live.push(await insertListing(userId, "published", i + 1));
     const inReview = await insertListing(userId, "pending_review", 0);
-    await scheduleDowngrade(mpesa, userId, "t_ui_starter");
+    await scheduleDowngrade(card, userId, "t_ui_starter");
     clock = new Date((await subscriptionOf(userId)).scheduled_change_at!.getTime() + DAY);
 
-    expect(await keepListingsAfterDowngrade(mpesa, userId, live)).toMatchObject({ ok: true });
+    expect(await keepListingsAfterDowngrade(card, userId, live)).toMatchObject({ ok: true });
     expect(await statusOf(inReview)).toBe("draft");
   });
 
@@ -344,7 +320,7 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     const admin = await insertUser("ui_ag_admin", { id: agencyId, role: "admin" });
     const member = await insertUser("ui_ag_member", { id: agencyId, role: "member" });
     const stranger = await insertUser("ui_stranger");
-    const { started } = await payMpesa(admin, "t_ui_agency", 9000);
+    const { started } = await pay(admin, "t_ui_agency", 9000);
 
     expect(emails.map((e) => e.to)).toEqual(["ui_ag_admin@ui.test"]);
     expect(await getPaymentStatusForUser(db, member, started.paymentId)).toMatchObject({ status: "confirmed" });
@@ -354,7 +330,7 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
 
     const overview = await getBillingOverview(db, member, clock);
     expect(overview.canManage).toBe(false);
-    expect(await scheduleDowngrade(mpesa, member, "t_ui_agency")).toMatchObject({ ok: false, code: "agency_admin_only" });
+    expect(await scheduleDowngrade(card, member, "t_ui_agency")).toMatchObject({ ok: false, code: "agency_admin_only" });
     expect(await listInvoices(db, overview.pool)).toHaveLength(1);
   });
 
@@ -441,7 +417,7 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
   it("uses the same invoice for card and M-Pesa, and flags the second payment of a paid invoice", async () => {
     const userId = await insertUser("ui_card_both");
     const cardStart = await startCard(userId);
-    const mpesaPaid = await payMpesa(userId, "t_ui_starter", 1000);
+    const mpesaPaid = await pay(userId, "t_ui_starter", 1000);
     expect(mpesaPaid.started.invoiceNumber).toBe(cardStart.invoiceNumber);
     expect(await settleCardPayment(card, cardStart.paymentId, "webhook")).toEqual({ outcome: "flagged", reason: "invoice_not_open" });
   });

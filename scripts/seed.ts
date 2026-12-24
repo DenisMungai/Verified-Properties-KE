@@ -15,7 +15,7 @@ import path from "node:path";
 import type { DbExecutor } from "../src/db/executor";
 import { removeSampleData, sampleStatus, seedSampleData, type SeedDeps } from "../src/db/seed/seed";
 import { getPublicStore, storageModeFor } from "../src/lib/storage";
-import { openScriptContext, parseArgs, run } from "./lib/mpesa-script";
+import { openScriptContext, parseArgs, run } from "./lib/script";
 
 const ASSETS_DIR = path.join(process.cwd(), "scripts", "seed-assets");
 

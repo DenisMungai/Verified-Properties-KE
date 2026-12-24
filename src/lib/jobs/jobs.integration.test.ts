@@ -7,13 +7,10 @@ import * as schema from "@/db/schema";
 import { cardSettingsFor } from "@/lib/card/config";
 import type { EmailMessage } from "@/lib/email/send";
 import { parseServerEnv } from "@/lib/env";
-import { mpesaSettingsFor } from "@/lib/mpesa/config";
-import { confirmPayment } from "@/lib/mpesa/confirm";
-import { recordStkCallback } from "@/lib/mpesa/settle";
+import { confirmPayment } from "@/lib/payments/confirm";
 import { createMemoryLimiter } from "@/lib/rate-limit";
 import type { SmsMessage, SmsTransport } from "@/lib/sms/send";
 import { createFakeCardGateway, type FakeCardGateway } from "@/test/fake-card-gateway";
-import { createFakeDaraja, type FakeDaraja } from "@/test/fake-daraja";
 import { createMemoryStore } from "@/test/memory-store";
 import { runGraceExpiry } from "./grace-expiry";
 import { runPaymentChecks } from "./payment-checks";
@@ -24,7 +21,7 @@ import { runStorageCleanup } from "./storage-cleanup";
 import type { JobDeps } from "./types";
 
 /**
- * S9 jobs against the Neon test branch, with a movable clock, fake Daraja and card gateways and
+ * S9 jobs against the Neon test branch, with a movable clock, a fake Paystack gateway and
  * recording email/SMS transports. Each test runs in a transaction that is rolled back. Jobs read
  * globally, so assertions are about this test's own rows. Plan codes (t_job_*) are unique to this
  * suite.
@@ -41,7 +38,6 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
   let emails: EmailMessage[];
   let texts: SmsMessage[];
   let failEmails: number;
-  let daraja: FakeDaraja;
   let gateway: FakeCardGateway;
   let deps: JobDeps;
   let starter: string;
@@ -63,12 +59,9 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     emails = [];
     texts = [];
     failEmails = 0;
-    daraja = createFakeDaraja();
     gateway = createFakeCardGateway();
     const env = parseServerEnv({
       DATABASE_URL: "postgres://unused",
-      MPESA_CALLBACK_TOKEN: "x".repeat(32),
-      MPESA_CALLBACK_BASE_URL: "https://pay.example",
       PAYSTACK_SECRET_KEY: "sk_test_jobs",
     });
     const core = {
@@ -94,7 +87,6 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     deps = {
       ...core,
       sms,
-      payments: { ...core, daraja, settings: mpesaSettingsFor(env, "test")!, sleep: async () => {} },
       card: { ...core, gateway, settings: cardSettingsFor(env, "test")! },
       storage: { public: createMemoryStore(), private: createMemoryStore() },
       batchSize: 1000,
@@ -199,7 +191,11 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     return { id: row.id, number: row.invoice_number };
   }
 
-  async function insertStkPayment(invoiceId: string, amount: number, createdAt: Date): Promise<{ id: string; checkout: string }> {
+  /**
+   * A pre-Paystack STK row, inserted as SQL. Those rows are append-only history, and
+   * reconciliation still has to read them, so the checks below are run against one.
+   */
+  async function insertLegacyStkPayment(invoiceId: string, amount: number, createdAt: Date): Promise<{ id: string; checkout: string }> {
     const checkout = `ws_CO_JOB_${randomUUID()}`;
     const row = await one<{ id: string }>(
       `insert into payments (invoice_id, method, phone_e164, checkout_request_id, amount_kes, status, created_at, updated_at)
@@ -213,25 +209,6 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     return one<{ status: string; flag_reason: string | null }>(`select status, flag_reason from payments where id = $1`, [id]);
   }
 
-  function stkPayload(checkoutRequestId: string, amount: number, receipt: string) {
-    return {
-      Body: {
-        stkCallback: {
-          MerchantRequestID: "m",
-          CheckoutRequestID: checkoutRequestId,
-          ResultCode: 0,
-          ResultDesc: "ok",
-          CallbackMetadata: {
-            Item: [
-              { Name: "Amount", Value: amount },
-              { Name: "MpesaReceiptNumber", Value: receipt },
-              { Name: "PhoneNumber", Value: 254712345678 },
-            ],
-          },
-        },
-      },
-    };
-  }
 
   const receipt = () => `J${randomUUID().replace(/-/g, "").slice(0, 9).toUpperCase()}`;
 
@@ -266,7 +243,7 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
 
     // Renew: Starter allows 2 and the pending listing holds one slot, so only the newest returns.
     const invoice = await insertInvoice(subId, starter, 1000);
-    const payment = await insertStkPayment(invoice.id, 1000, clock);
+    const payment = await insertLegacyStkPayment(invoice.id, 1000, clock);
     const confirmed = await confirmPayment(db, payment.id, { receipt: receipt(), paidAmount: 1000, confirmedAt: clock });
     expect(confirmed.outcome).toBe("confirmed");
     const renewed = await sub(subId);
@@ -435,29 +412,6 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
   /* Payment checks                                                         */
   /* ---------------------------------------------------------------------- */
 
-  it("settles, closes and flags pending payments without ever confirming without a receipt", async () => {
-    const owner = await insertUser("job_pay");
-    const subId = await insertSub({ userId: owner }, starter, new Date(clock.getTime() + 20 * DAY));
-    const invoice = await insertInvoice(subId, starter, 1000);
-
-    // Callback stored but never settled.
-    const settled = await insertStkPayment(invoice.id, 1000, new Date(clock.getTime() - 10 * MIN));
-    await recordStkCallback({ db }, { payload: stkPayload(settled.checkout, 1000, receipt()), sourceIp: null });
-    await client.query(`update payments set updated_at = $2 where id = $1`, [settled.id, new Date(clock.getTime() - 5 * MIN)]);
-
-    // No callback: cancelled by the payer; success but young; success and old.
-    const cancelled = await insertStkPayment(invoice.id, 1000, new Date(clock.getTime() - 10 * MIN));
-    daraja.queryResults.set(cancelled.checkout, [{ kind: "result", resultCode: 1032, resultDesc: "cancelled" }]);
-    const young = await insertStkPayment(invoice.id, 1000, new Date(clock.getTime() - 20 * MIN));
-    const old = await insertStkPayment(invoice.id, 1000, new Date(clock.getTime() - 40 * MIN));
-
-    await runPaymentChecks(deps);
-    expect((await paymentStatus(settled.id)).status).toBe("confirmed");
-    expect((await paymentStatus(cancelled.id)).status).toBe("cancelled");
-    expect((await paymentStatus(young.id)).status).toBe("pending");
-    expect(await paymentStatus(old.id)).toEqual({ status: "flagged", flag_reason: "missing_receipt" });
-  });
-
   it("closes a day-old abandoned card payment after one more Verify", async () => {
     const owner = await insertUser("job_card");
     const subId = await insertSub({ userId: owner }, starter, new Date(clock.getTime() + 20 * DAY));
@@ -491,7 +445,7 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
       [mismatched.id, receipt(), clock],
     );
     const stuckInvoice = await insertInvoice(subId, starter, 1000);
-    const stuck = await insertStkPayment(stuckInvoice.id, 1000, new Date(clock.getTime() - 2 * DAY));
+    const stuck = await insertLegacyStkPayment(stuckInvoice.id, 1000, new Date(clock.getTime() - 2 * DAY));
     const unmatched = await one<{ id: string }>(
       `insert into payment_events (event_type, payload) values ('c2b_confirmation', '{"BillRefNumber":"NOPE"}') returning id`,
     );

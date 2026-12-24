@@ -1,6 +1,6 @@
 /**
  * Log-safe forms of provider failures (prompt S21 decision 5). Provider error strings can carry
- * message text; logs keep only the leading code, e.g. "400 400.002.02" from Daraja or "HTTP 401"
+ * message text; logs keep only the leading code, e.g. "HTTP 401"
  * from Paystack. The full string stays in `payment_events` where the flow already records it.
  */
 

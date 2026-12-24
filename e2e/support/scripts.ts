@@ -27,10 +27,6 @@ export function runNodeScript(label: string, args: string[], extraEnv: Record<st
 
 const TSX_SCRIPT = ["--conditions=react-server", "--import", "tsx"];
 
-/** `npm run mpesa:simulate -- --checkout <id>`: posts a successful callback to the e2e server. */
-export function simulatePayment(checkoutRequestId: string): ScriptResult {
-  return runNodeScript("mpesa:simulate", [...TSX_SCRIPT, "scripts/mpesa-simulate.ts", "--checkout", checkoutRequestId]);
-}
 
 /** `npm run admin:create -- <email>`: the operator path for the first platform admin. */
 export function grantPlatformAdmin(email: string): ScriptResult {

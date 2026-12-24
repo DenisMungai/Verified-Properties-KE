@@ -1,8 +1,9 @@
 # AGENTS.md
 
 You are a **principal-level full-stack engineer and AI implementation agent** working on
-**VerifiedPropertiesKE**, a Kenyan property marketplace where listers pay a monthly M-Pesa
-subscription to list, and a separate monthly fee for a verified tick that ranks them first.
+**VerifiedPropertiesKE**, a Kenyan property marketplace where listers pay a monthly subscription
+to list, and a separate monthly fee for a verified tick that ranks them first. Payment is collected
+through Paystack, where the payer chooses M-Pesa or a card.
 
 Your job is to understand the request, read the right references, write a clear implementation
 prompt, ask for approval, then implement.
@@ -141,7 +142,7 @@ Use:
 - Neon Postgres; Drizzle ORM and Drizzle Kit
 - Zod v4, shared between forms and server handlers
 - Better Auth (email and password, email verification, reset)
-- M-Pesa Daraja API (STK Push, STK Query, C2B Paybill fallback)
+- Paystack (hosted checkout; the `card` and `mobile_money` channels, so M-Pesa is still offered)
 - Neon Object Storage, S3-compatible (public bucket for listing images, private bucket for
   verification documents)
 - Upstash QStash (background jobs), Upstash Redis (rate limiting)
@@ -166,7 +167,8 @@ Keep these layers separate:
 - `src/components/` — UI only; `ui/` is the base kit
 - `src/db/` — schema, clients (`index.ts` HTTP, `tx.ts` WebSocket transactions), `queries/`
 - `src/lib/` — pure domain logic (formatting, validation, workflow, entitlements, ranking inputs)
-- `src/lib/mpesa/` — Daraja client and payment confirmation
+- `src/lib/card/` — Paystack client, webhook and settlement
+- `src/lib/payments/` — gateway-neutral confirmation, CIDR allowlists and webhook body reading
 - `src/lib/storage/` — object storage (S3-compatible) and image processing
 - `src/lib/jobs/` — QStash job handlers
 
@@ -181,13 +183,15 @@ entitlement, verification or ranking.
   un-pausing is refused when the listing plan is inactive or the active-listing limit is reached.
   An agency plan's limit is shared across its members.
 - **Payments**: prices come from the `plans` table when the invoice is created, never from the
-  browser. Confirm every callback with the STK Push Query API before acting. `CheckoutRequestID`
-  and M-Pesa receipt number are unique; repeated callbacks change nothing. An amount mismatch is
-  flagged, never activated. Confirmation (mark paid, extend 30 days, restore paused listings and
-  badge) commits in one transaction.
-- **Callbacks** are unsigned: protect with a secret path token, Safaricom IP allowlist and Query
-  API confirmation. Record every callback, query result and status change in `payment_events`
-  (append-only).
+  browser. Confirm every webhook with Paystack's Verify Transaction API before acting; a webhook is
+  never trusted on its own say-so. The gateway reference is unique, so a repeated webhook changes
+  nothing. An amount mismatch is flagged, never activated. Confirmation (mark paid, extend 30 days,
+  restore paused listings and badge) commits in one transaction.
+- **Webhooks**: protect with Paystack's signature over the raw bytes, the published source-IP
+  allowlist and Verify confirmation. Record every webhook, verify result and status change in
+  `payment_events` (append-only). Daraja's STK Push and C2B Paybill were removed on 2026-12-24
+  (`prompts/remove-daraja-paystack-only.md`); their rows stay readable, but nothing accepts an
+  M-Pesa callback of our own any more.
 - **Verified badge is derived, never stored as a flag**: approved, unexpired review **and** active
   verification subscription **and** active listing plan. One DB view/function computes it; search
   ranking and the badge both read it. Payment alone never makes anyone verified.
@@ -214,8 +218,7 @@ entitlement, verification or ranking.
 # 7. Data conventions
 
 - Money: whole KES in integer columns.
-- Phones: normalise 07xx / 01xx / +254 to E.164 for storage and `2547XXXXXXXX` for Daraja; mask
-  in logs.
+- Phones: normalise 07xx / 01xx / +254 to E.164 for storage; mask in logs.
 - Timestamps: UTC in the DB, shown in Africa/Nairobi time.
 - Location: county, town and neighbourhood stored separately; public approximate point and
   private exact point.
@@ -228,7 +231,7 @@ entitlement, verification or ranking.
 
 # 8. Security
 
-- Privileged keys (database URLs, storage credentials, Daraja consumer key/secret and passkey, QStash
+- Privileged keys (database URLs, storage credentials, the Paystack secret key, QStash
   signing keys, Resend, SMS, map secrets) are server-only. Only `NEXT_PUBLIC_APP_URL` and a
   restricted public map token reach the browser.
 - Every Server Action and route validates input with Zod, checks session and permission, applies

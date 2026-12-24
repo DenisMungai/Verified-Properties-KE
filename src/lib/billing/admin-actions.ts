@@ -17,7 +17,7 @@ import {
   type Subscription,
 } from "@/db/queries/payments";
 import { normalizeKenyanPhone } from "@/lib/kenya";
-import { confirmPayment, type ConfirmOutcome, type FlagReason } from "@/lib/mpesa/confirm";
+import { confirmPayment, type ConfirmOutcome, type FlagReason } from "@/lib/payments/confirm";
 import { canReceiveCredit, creditDaysFromPayment, extendPeriodByDays } from "./credit";
 import type { BillingDeps } from "./deps";
 import { receiptAfterConfirm } from "./receipts";

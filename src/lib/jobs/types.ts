@@ -1,6 +1,5 @@
 import type { BillingDeps } from "@/lib/billing/deps";
 import type { CardDeps } from "@/lib/card/deps";
-import type { PaymentDeps } from "@/lib/mpesa/deps";
 import type { SmsTransport } from "@/lib/sms/send";
 import type { ObjectStore } from "@/lib/storage/object-store";
 import type { JobWake } from "./wake";
@@ -30,8 +29,6 @@ export function isJobName(value: string): value is JobName {
 
 export interface JobDeps extends Pick<BillingDeps, "db" | "withTransaction" | "now" | "email" | "appUrl"> {
   sms: SmsTransport;
-  /** Null when M-Pesa is not set up here. Its `now` must be the job's clock. */
-  payments: PaymentDeps | null;
   /** Null when card payments are off. */
   card: CardDeps | null;
   /** Null when object storage is not configured (production without R2). */

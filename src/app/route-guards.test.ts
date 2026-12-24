@@ -194,7 +194,7 @@ const PUBLIC_ACTIONS: Record<string, { file: string; policies: string[]; why: st
   recordListingViewAction: { file: "src/app/properties/actions.ts", policies: ["listingViewPerVisitor"], why: "counts a public view, returns nothing" },
 };
 
-/** Guarded actions that must also apply a rate limit (plan §12: login, inquiry, messaging, STK). */
+/** Guarded actions that must also apply a rate limit (plan §12: login, inquiry, messaging, paying). */
 const RATE_LIMITED: Record<string, { file: string; policies: string[] }> = {
   sendInquiryAction: { file: "src/app/properties/actions.ts", policies: ["inquiryPerUser"] },
   reportListingAction: { file: "src/app/properties/actions.ts", policies: ["reportPerUser"] },
@@ -205,9 +205,8 @@ const RATE_LIMITED: Record<string, { file: string; policies: string[] }> = {
   changePasswordAction: { file: "src/app/account/actions.ts", policies: ["passwordChangePerUser"] },
 };
 
-/** STK and card starts apply their limits inside the payment module the actions call. */
+/** A payment start applies its limits inside the payment module the action calls. */
 const PAYMENT_LIMITS: { file: string; policies: string[] }[] = [
-  { file: "src/lib/mpesa/start-payment.ts", policies: ["paymentStartPerUser", "paymentStartPerPhone"] },
   { file: "src/lib/card/start-card-payment.ts", policies: ["paymentStartPerUser"] },
 ];
 
@@ -284,7 +283,6 @@ describe("api routes", () => {
   });
 
   it("hands payment callbacks and job calls to their verifiers", () => {
-    expect(route("api/payments/stk/[token]")).toMatch(/token/);
     expect(route("api/jobs/[job]")).toMatch(/signature|verify/i);
     expect(route("api/payments/card/webhook")).toMatch(/signature/i);
   });

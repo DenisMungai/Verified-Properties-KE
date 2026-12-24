@@ -13,7 +13,7 @@ import { WAKE_FLOOR_MIN } from "./wake";
  * Neither interval delays a business rule past its stated window. A message alert is due
  * `ALERT_DELAY_MIN` (5 minutes) after the message, and §6 states no deadline for it; the gate arms
  * on the send, so the first tick after that sends it. Payment confirmation does not wait for
- * `payment-checks` at all: the callback route settles in its own `after()` and the browser's STK
+ * `payment-checks` at all: the webhook route settles in its own `after()` and the browser's
  * poller settles the payer's own checkout. This job is the backstop for a callback that never
  * arrived, and both grace expiry and the verification lifecycle keep their own schedules.
  */

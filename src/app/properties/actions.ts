@@ -16,7 +16,7 @@ import { createReport, type ReportResult } from "@/db/queries/reports";
 import { withTransaction } from "@/db/tx";
 import { type ActionState, fieldErrorsFrom, GENERIC_FAILURE, keepValues } from "@/lib/action-state";
 import { POLICIES, RateLimitUnavailableError, checkRateLimits, rateLimitKey, tooManyAttemptsMessage } from "@/lib/rate-limit";
-import { requestIp } from "@/lib/mpesa/callback-guard";
+import { requestIp } from "@/lib/payments/cidr";
 import { getCurrentUser } from "@/lib/session";
 import { nairobiDay } from "@/lib/stats/engagement";
 import { INQUIRY_FIELDS, inquirySchema, reportSchema } from "@/lib/validation/engagement";

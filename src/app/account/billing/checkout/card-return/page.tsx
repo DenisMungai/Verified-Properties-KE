@@ -28,11 +28,9 @@ async function CardReturn({ searchParams }: { searchParams: SearchParams }) {
   return (
     <PaymentStatusPanel
       paymentId={payment.id}
-      method="card"
       invoiceNumber={payment.invoiceNumber}
       planName={payment.planName}
       amountKes={payment.amountKes}
-      paybill={null}
       retryHref={checkoutPath()}
     />
   );

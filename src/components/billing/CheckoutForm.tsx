@@ -3,19 +3,14 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Lock } from "lucide-react";
-import {
-  scheduleDowngradeAction,
-  startCardPaymentAction,
-  startPlanPaymentAction,
-} from "@/app/account/billing/actions";
+import { scheduleDowngradeAction, startCardPaymentAction } from "@/app/account/billing/actions";
 import { FormAlert } from "@/components/forms/FormAlert";
-import { Button, Field, Input, SegmentedControl } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { BILLING_PERIOD_DAYS } from "@/lib/billing/constants";
 import type { PlanChangeKind } from "@/lib/billing/plan-change";
 import { cn } from "@/lib/cn";
 import { formatKes } from "@/lib/format";
 import { listingLimitLine } from "./plan-copy";
-import { PaymentStatusPanel } from "./PaymentStatusPanel";
 
 export interface CheckoutPlanOption {
   code: string;
@@ -30,41 +25,20 @@ export interface CheckoutPlanOption {
   isCurrent: boolean;
 }
 
-type Method = "mpesa" | "card";
-
-type Started = {
-  paymentId: string;
-  invoiceNumber: string;
-  amountKes: number;
-  planName: string;
-  maskedPhone: string;
-};
-
 /**
- * Plan picker and payment (prompt S6 decisions 6, 15, 16). The browser sends a plan code and a
- * phone only; amounts shown here come from the server and are never sent back.
+ * Plan picker and payment (prompt S6 decisions 6, 15, 16). The browser sends a plan code only;
+ * amounts shown here come from the server and are never sent back. Paying happens on Paystack's
+ * hosted page, where the payer chooses M-Pesa or a card.
  */
 export function CheckoutForm({
   options,
   defaultCode,
-  defaultPhone,
-  mpesaEnabled,
-  cardsEnabled,
-  paybill,
 }: {
   options: CheckoutPlanOption[];
   defaultCode: string;
-  defaultPhone: string;
-  mpesaEnabled: boolean;
-  cardsEnabled: boolean;
-  paybill: string | null;
 }) {
   const [code, setCode] = useState(defaultCode);
-  const [method, setMethod] = useState<Method>(mpesaEnabled ? "mpesa" : "card");
-  const [phone, setPhone] = useState(defaultPhone);
   const [error, setError] = useState<string | null>(null);
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [started, setStarted] = useState<Started | null>(null);
   const [redirecting, setRedirecting] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -72,54 +46,23 @@ export function CheckoutForm({
   const isDowngrade = selected.kind === "downgrade";
   const busy = pending || redirecting;
 
-  if (started) {
-    return (
-      <PaymentStatusPanel
-        paymentId={started.paymentId}
-        method="mpesa"
-        invoiceNumber={started.invoiceNumber}
-        planName={started.planName}
-        amountKes={started.amountKes}
-        maskedPhone={started.maskedPhone}
-        paybill={paybill}
-        onRetry={() => setStarted(null)}
-      />
-    );
-  }
-
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setPhoneError(null);
     startTransition(async () => {
       if (isDowngrade) {
         const result = await scheduleDowngradeAction({ planCode: selected.code });
         if (result && !result.ok) setError(result.error);
         return;
       }
-      if (method === "card") {
-        const result = await startCardPaymentAction({ planCode: selected.code });
-        if (!result.ok) return setError(result.error);
-        setRedirecting(true);
-        window.location.assign(result.authorizationUrl);
-        return;
-      }
-      const result = await startPlanPaymentAction({ planCode: selected.code, phone });
-      if (!result.ok) {
-        if (result.field === "phone") setPhoneError(result.error);
-        else setError(result.error);
-        return;
-      }
-      setStarted(result);
+      const result = await startCardPaymentAction({ planCode: selected.code });
+      if (!result.ok) return setError(result.error);
+      setRedirecting(true);
+      window.location.assign(result.authorizationUrl);
     });
   }
 
-  const showMethods = !isDowngrade && mpesaEnabled && cardsEnabled;
-  const submitLabel = isDowngrade
-    ? "Schedule downgrade"
-    : method === "card"
-      ? `Pay ${formatKes(selected.payKes)} by card`
-      : `Pay ${formatKes(selected.payKes)} with M-Pesa`;
+  const submitLabel = isDowngrade ? "Schedule downgrade" : `Pay ${formatKes(selected.payKes)}`;
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6 rounded-lg border border-line bg-white p-4 md:p-5" noValidate>
@@ -173,48 +116,10 @@ export function CheckoutForm({
         </div>
       </fieldset>
 
-      {showMethods && (
-        <SegmentedControl<Method>
-          legend="How do you want to pay?"
-          legendClassName="mb-3 text-title"
-          name="method"
-          variant="outline"
-          options={[
-            { value: "mpesa", label: "M-Pesa" },
-            { value: "card", label: "Card" },
-          ]}
-          value={method}
-          onValueChange={setMethod}
-        />
-      )}
-
-      {!isDowngrade && method === "mpesa" && (
-        <Field
-          id="phone"
-          label="M-Pesa number"
-          hint="We'll send an M-Pesa request to this number."
-          error={phoneError ?? undefined}
-          required
-          className="max-w-sm"
-        >
-          {(control) => (
-            <Input
-              {...control}
-              name="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-            />
-          )}
-        </Field>
-      )}
-
-      {!isDowngrade && method === "card" && (
+      {!isDowngrade && (
         <p className="flex items-start gap-2 text-small text-slate-700">
           <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-          You&rsquo;ll enter your Visa or Mastercard details on Paystack&rsquo;s secure page. We never see or store your
+          You&rsquo;ll choose M-Pesa or a card on Paystack&rsquo;s secure page. We never see or store your M-Pesa PIN or
           card number.
         </p>
       )}
@@ -223,9 +128,7 @@ export function CheckoutForm({
         <p className="text-small text-slate-700">
           {isDowngrade
             ? `${selected.name} starts when your current period ends. You keep your current plan until then.`
-            : method === "card"
-              ? `You'll pay ${formatKes(selected.payKes)} by card through Paystack.`
-              : `You'll pay ${formatKes(selected.payKes)} to Paybill ${paybill ?? ""}.`}
+            : `You'll pay ${formatKes(selected.payKes)} through Paystack, by M-Pesa or card.`}
         </p>
         <Button type="submit" size="lg" loading={busy} className="w-full sm:w-auto sm:self-start">
           {submitLabel}

@@ -4,7 +4,6 @@ import { PageHeading } from "@/components/account/PageHeading";
 import { CurrentPlanCard } from "@/components/billing/CurrentPlanCard";
 import { InvoiceTable } from "@/components/billing/InvoiceTable";
 import { KeepListingsForm } from "@/components/billing/KeepListingsForm";
-import { PaybillInstructions } from "@/components/billing/PaybillInstructions";
 import { VerificationCard } from "@/components/billing/VerificationCard";
 import { FormAlert } from "@/components/forms/FormAlert";
 import { Button, Skeleton } from "@/components/ui";
@@ -14,7 +13,6 @@ import type { ActionState } from "@/lib/action-state";
 import { DAY_MS, GRACE_DAYS } from "@/lib/billing/constants";
 import { listingsUsingSlots } from "@/lib/billing/plan-schedule";
 import { formatNairobiDate } from "@/lib/format";
-import { getMpesaSettings } from "@/lib/mpesa";
 import { single, type SearchParams } from "@/lib/search-params";
 import { loadListerVerification } from "@/lib/verification/load";
 import { requireLister } from "../listings/guard";
@@ -27,7 +25,7 @@ const FLASH: Record<string, ActionState> = {
   cancelled: { message: "Scheduled change cancelled. You keep your current plan." },
   kept: { message: "Saved. The listings you chose stay live; the rest are paused until you have room again." },
   cancel_failed: { formError: "We couldn't cancel the change. Please try again." },
-  invoice_cancelled: { message: "Invoice cancelled. Don't pay it by Paybill; start a new payment when you're ready." },
+  invoice_cancelled: { message: "Invoice cancelled. Start a new payment when you're ready." },
   invoice_deleted: { message: "Invoice removed from your list." },
   invoice_in_progress: { formError: "A payment for this invoice is still in progress. Try again in a few minutes." },
   invoice_failed: { formError: "We couldn't update that invoice. Please try again." },
@@ -97,7 +95,6 @@ async function Billing({ searchParams }: { searchParams: SearchParams }) {
   const overview = await getBillingOverview(db, user.id, now);
   const [invoices, verification] = await Promise.all([listInvoices(db, overview.pool), loadListerVerification(db, user.id, now)]);
   const flash = FLASH[single(params.updated) ?? single(params.error) ?? ""];
-  const paybill = getMpesaSettings()?.shortcode ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -110,14 +107,6 @@ async function Billing({ searchParams }: { searchParams: SearchParams }) {
       </div>
       <ScheduledNotice overview={overview} />
       <KeepChoice overview={overview} now={now} />
-      {overview.canManage && overview.openInvoice && paybill && (
-        <PaybillInstructions
-          title={`Pay invoice ${overview.openInvoice.invoiceNumber} by Paybill`}
-          paybill={paybill}
-          invoiceNumber={overview.openInvoice.invoiceNumber}
-          amountKes={overview.openInvoice.amountKes}
-        />
-      )}
       <InvoiceTable rows={invoices} canManage={overview.canManage} />
     </div>
   );

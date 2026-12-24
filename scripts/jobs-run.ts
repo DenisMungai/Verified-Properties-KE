@@ -13,7 +13,7 @@ import { resolveFakeClock } from "../src/lib/jobs/fake-clock";
 import { runJob } from "../src/lib/jobs/registry";
 import { isJobName, JOB_NAMES } from "../src/lib/jobs/types";
 import { scriptJobDeps } from "./lib/job-script";
-import { openScriptContext, parseArgs, run } from "./lib/mpesa-script";
+import { openScriptContext, parseArgs, run } from "./lib/script";
 
 run("jobs-run", async () => {
   const { flags, positional } = parseArgs(process.argv.slice(2));
