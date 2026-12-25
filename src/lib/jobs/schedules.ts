@@ -2,13 +2,23 @@ import type { JobName } from "./types";
 import { WAKE_FLOOR_MIN } from "./wake";
 
 /**
- * QStash schedules (prompt S9 decision 14; intervals widened by prompt `free-tier-hosting` part B).
+ * QStash schedules (prompt S9 decision 14; intervals widened by prompt `free-tier-hosting` part B,
+ * then aligned on 2026-12-25 after the Free plan's 100 CU-hours ran out on 21 December).
  * Crons are UTC; Nairobi is UTC+3 with no daylight saving. Registered by `npm run jobs:schedule`.
  *
- * 197 deliveries a day against QStash's free 500: 96 `notifications` (every 15 minutes), 48
+ * 149 deliveries a day against QStash's free 500: 48 `notifications` (every 30 minutes), 48
  * `payment-checks` (every 30), 24 each for the two hourly jobs, and one each for the five daily
  * ones. Both polling jobs sit behind the Redis wake gate, so most of those ticks finish without
  * opening a database connection (`src/lib/jobs/wake.ts`).
+ *
+ * **Alignment matters as much as frequency.** Neon suspends the compute after 5 clear minutes, so
+ * what costs CU-hours is the number of separate wake *windows*, not the number of ticks. Every job
+ * that opens a connection is therefore pinned to the top of the hour (:00 and :02) or to :30, and
+ * the gated pair ticks only at :00/:30 so their hourly floor runs (`WAKE_FLOOR_MIN`) land inside
+ * those windows instead of drifting onto :15 or :45. Jobs that must keep their order are spaced 2
+ * minutes, not 5: far enough apart to stay sequential, close enough to share one window. Adding a
+ * job on some other minute adds a window and costs roughly 3 CU-hours a month, so put new work on
+ * an existing minute unless it genuinely cannot wait.
  *
  * Neither interval delays a business rule past its stated window. A message alert is due
  * `ALERT_DELAY_MIN` (5 minutes) after the message, and §6 states no deadline for it; the gate arms
@@ -18,14 +28,15 @@ import { WAKE_FLOOR_MIN } from "./wake";
  * arrived, and both grace expiry and the verification lifecycle keep their own schedules.
  */
 export const JOB_SCHEDULES: Record<JobName, { cron: string; nairobi: string }> = {
-  "grace-expiry": { cron: "5 * * * *", nairobi: "hourly at :05" },
-  "plan-changes": { cron: "10 * * * *", nairobi: "hourly at :10" },
+  "grace-expiry": { cron: "0 * * * *", nairobi: "hourly at :00" },
+  // Two minutes after grace-expiry, which may lapse the subscription it then reads.
+  "plan-changes": { cron: "2 * * * *", nairobi: "hourly at :02" },
   "payment-checks": { cron: "*/30 * * * *", nairobi: "every 30 minutes" },
   "renewal-reminders": { cron: "0 4 * * *", nairobi: "07:00" },
   reconciliation: { cron: "0 22 * * *", nairobi: "01:00" },
   "storage-cleanup": { cron: "0 0 * * *", nairobi: "03:00" },
-  "verification-lifecycle": { cron: "5 4 * * *", nairobi: "07:05" },
-  notifications: { cron: "*/15 * * * *", nairobi: "every 15 minutes" },
+  "verification-lifecycle": { cron: "2 4 * * *", nairobi: "07:02" },
+  notifications: { cron: "*/30 * * * *", nairobi: "every 30 minutes" },
   "review-reminders": { cron: "0 5 * * *", nairobi: "08:00" },
 };
 
@@ -34,9 +45,9 @@ const HOUR = 60 * MINUTE;
 
 /**
  * How often each job runs, for the admin page's "Overdue" check (2× this with no finished run).
- * The two gated jobs are the wake-gate floor, not their cron: they still fire every 15 and 30
- * minutes, but a tick with nothing due finishes without writing a run (prompt
- * `jobs-redis-wake-gate`), so only the floor says how stale "no finished run" may legitimately get.
+ * The two gated jobs are the wake-gate floor, not their cron: they still fire every 30 minutes,
+ * but a tick with nothing due finishes without writing a run (prompt `jobs-redis-wake-gate`), so
+ * only the floor says how stale "no finished run" may legitimately get.
  */
 export const JOB_INTERVAL_MS: Record<JobName, number> = {
   "grace-expiry": HOUR,
