@@ -1,9 +1,10 @@
 import "server-only";
 import { receiptForPayment, receiptRecipients, type ReceiptData } from "@/db/queries/receipts";
-import { claimDelivery, finishDelivery } from "@/db/queries/notification-deliveries";
-import { maskEmail } from "@/lib/email/send";
+import { claimDelivery, finishDelivery, releaseDelivery } from "@/db/queries/notification-deliveries";
+import { isEmailUnavailable, maskEmail } from "@/lib/email/send";
 import { paymentReceiptEmail, type PaymentReceiptDetails } from "@/lib/email/templates";
 import { errorName } from "@/lib/log";
+import type { DeliveryOutcome } from "@/lib/notifications/constants";
 import { formatKes, formatNairobiDate, formatNairobiDateTime } from "@/lib/format";
 import type { BillingDeps } from "./deps";
 import { receiptPath } from "./receipt-path";
@@ -62,24 +63,32 @@ async function loadReceipt(deps: ReceiptDeps, paymentId: string) {
   return { email, recipients: await receiptRecipients(deps.db, found) };
 }
 
-/** Sends one recipient's receipt and records the outcome on its (already claimed) delivery row. */
+/**
+ * Sends one recipient's receipt and records the outcome on its (already claimed) delivery row.
+ * An email sender that cannot deliver at all releases the claim instead, so the receipt keeps its
+ * full retry budget for the `notifications` job (prompt `reminder-email-attempt-guard`).
+ */
 async function deliverReceipt(
   deps: ReceiptDeps,
   paymentId: string,
   receipt: ReceiptEmail,
   recipient: { userId: string; email: string; name: string },
-): Promise<boolean> {
+): Promise<DeliveryOutcome> {
   const key = { kind: "payment_receipt", ref: paymentId, recipientUserId: recipient.userId } as const;
   try {
     await deps.email({ to: recipient.email, ...paymentReceiptEmail(recipient.name, receipt.details, receipt.url) });
   } catch (error) {
+    if (isEmailUnavailable(error)) {
+      await releaseDelivery(deps.db, key, deps.now());
+      return "unavailable";
+    }
     const name = errorName(error);
     console.error(`[billing] receipt email failed invoice=${receipt.invoiceNumber} to=${maskEmail(recipient.email)}`, name);
     await finishDelivery(deps.db, key, { status: "failed", error: name, now: deps.now() });
-    return false;
+    return "failed";
   }
   await finishDelivery(deps.db, key, { status: "sent", now: deps.now() });
-  return true;
+  return "sent";
 }
 
 /**
@@ -93,7 +102,7 @@ export async function sendPaymentReceipt(deps: ReceiptDeps, paymentId: string): 
   let sent = 0;
   for (const recipient of loaded.recipients) {
     const claimed = await claimDelivery(deps.db, { kind: "payment_receipt", ref: paymentId, recipientUserId: recipient.userId }, deps.now());
-    if (claimed && (await deliverReceipt(deps, paymentId, loaded.email, recipient))) sent += 1;
+    if (claimed && (await deliverReceipt(deps, paymentId, loaded.email, recipient)) === "sent") sent += 1;
   }
   console.info(`[billing] receipt sent invoice=${loaded.email.invoiceNumber} recipients=${sent}`);
   return sent;
@@ -103,14 +112,14 @@ export async function sendPaymentReceipt(deps: ReceiptDeps, paymentId: string): 
  * A retry from the `notifications` job, whose delivery row is already reclaimed. Skipped when the
  * payment is no longer a paid receipt or the user is no longer a recipient.
  */
-export async function resendPaymentReceipt(deps: ReceiptDeps, paymentId: string, recipientUserId: string): Promise<"sent" | "failed" | "skipped"> {
+export async function resendPaymentReceipt(deps: ReceiptDeps, paymentId: string, recipientUserId: string): Promise<DeliveryOutcome> {
   const loaded = await loadReceipt(deps, paymentId);
   const recipient = loaded?.recipients.find((r) => r.userId === recipientUserId);
   if (!loaded || !recipient) {
     await finishDelivery(deps.db, { kind: "payment_receipt", ref: paymentId, recipientUserId }, { status: "skipped", error: "not_found", now: deps.now() });
     return "skipped";
   }
-  return (await deliverReceipt(deps, paymentId, loaded.email, recipient)) ? "sent" : "failed";
+  return deliverReceipt(deps, paymentId, loaded.email, recipient);
 }
 
 /** After a confirmation outcome: send the receipt when, and only when, this call confirmed it. */

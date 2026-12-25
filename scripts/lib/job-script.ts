@@ -5,7 +5,7 @@
  */
 import { cardSettingsFor } from "../../src/lib/card/config";
 import { createPaystackGateway } from "../../src/lib/card/paystack";
-import { createTransport } from "../../src/lib/email/send";
+import { createTransport, emailReady } from "../../src/lib/email/send";
 import type { JobDeps } from "../../src/lib/jobs/types";
 import { getRateLimiter } from "../../src/lib/rate-limit";
 import { createSmsTransport } from "../../src/lib/sms/send";
@@ -26,6 +26,7 @@ export function scriptJobDeps(ctx: ScriptContext, now: () => Date, batchSize?: n
     email,
     appUrl,
     sms: createSmsTransport({ username: env.AT_USERNAME, apiKey: env.AT_API_KEY, senderId: env.AT_SENDER_ID }),
+    emailReady: emailReady({ resendApiKey: env.RESEND_API_KEY, emailFrom: env.EMAIL_FROM }),
     card: cardSettings
       ? {
           db,

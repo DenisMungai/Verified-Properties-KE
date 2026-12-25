@@ -29,6 +29,12 @@ export function isJobName(value: string): value is JobName {
 
 export interface JobDeps extends Pick<BillingDeps, "db" | "withTransaction" | "now" | "email" | "appUrl"> {
   sms: SmsTransport;
+  /**
+   * False when `email` can only refuse (production without `RESEND_API_KEY` / `EMAIL_FROM`). A job
+   * that sends then claims nothing, so no reminder or delivery spends an attempt on a message that
+   * could not have left the building (prompt `reminder-email-attempt-guard`).
+   */
+  emailReady: boolean;
   /** Null when card payments are off. */
   card: CardDeps | null;
   /** Null when object storage is not configured (production without R2). */

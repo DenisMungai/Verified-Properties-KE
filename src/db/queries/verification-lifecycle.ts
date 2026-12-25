@@ -165,6 +165,11 @@ export async function claimVerificationReminder(db: DbExecutor, key: Verificatio
   return reclaimed.length > 0;
 }
 
+/** As `releaseReminder`: undoes a claim email could not have delivered, spending no attempt. */
+export async function releaseVerificationReminder(db: DbExecutor, key: VerificationReminderKey): Promise<void> {
+  await db.delete(rem).where(and(keyCondition(key), eq(rem.status, "pending")));
+}
+
 export async function finishVerificationReminder(
   db: DbExecutor,
   key: VerificationReminderKey,

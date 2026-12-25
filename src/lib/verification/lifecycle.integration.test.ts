@@ -90,6 +90,7 @@ describe.skipIf(!url)("verification lifecycle (integration)", { timeout: 120_000
       },
       appUrl: "https://app.example",
       sms,
+      emailReady: true,
       card: null,
       storage: { public: createMemoryStore(), private: store },
       batchSize: 1000,

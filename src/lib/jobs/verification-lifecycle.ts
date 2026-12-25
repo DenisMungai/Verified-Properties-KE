@@ -6,19 +6,20 @@ import {
   finishVerificationReminder,
   lifecycleRecipient,
   purgeCandidateIds,
+  releaseVerificationReminder,
   rereviewReminderCandidates,
   type LifecycleRecipient,
   type VerificationReminderKey,
-  type VerificationReminderStatus,
 } from "@/db/queries/verification-lifecycle";
 import { getOpenRequest, getUnexpiredVerifiedRequest, insertAudit, lockRequest, updateRequest } from "@/db/queries/verification";
-import { maskEmail } from "@/lib/email/send";
+import { isEmailUnavailable, maskEmail } from "@/lib/email/send";
 import { rereviewDueEmail, rereviewDueSms, verificationExpiredEmail } from "@/lib/email/templates";
 import { formatNairobiDate } from "@/lib/format";
 import { maskPhone } from "@/lib/kenya";
 import { providerCode } from "@/lib/monitoring/log-safe";
 import { isPurgeDue } from "@/lib/verification/retention";
 import { canTransition, rereviewReminderDue } from "@/lib/verification/rules";
+import { deliverClaimed, EmailGate, type SendOutcome } from "./claimed-send";
 import { Counter } from "./counter";
 import type { JobDeps, JobResult } from "./types";
 
@@ -29,6 +30,8 @@ import type { JobDeps, JobResult } from "./types";
  *  2. re-review reminders 30 and 7 days before a review ends, by email and SMS;
  *  3. delete documents whose retention period has run out (Kenya DPA; policy in retention.ts).
  * Each item is locked and re-checked before writing, so a retry or overlapping run changes nothing.
+ * As in `renewal-reminders`, an email sender that cannot deliver at all spends no attempt
+ * (prompt `reminder-email-attempt-guard`).
  */
 
 const EXPIRE_BATCH = 100;
@@ -36,26 +39,27 @@ const REMIND_BATCH = 100;
 const PURGE_BATCH = 50;
 const VERIFICATION_PATH = "/account/verification";
 
-interface Delivery {
-  status: VerificationReminderStatus;
-  error?: string;
-}
+type Delivery = SendOutcome;
 
 const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
 
-async function deliver(deps: JobDeps, key: VerificationReminderKey, counter: Counter, send: () => Promise<Delivery>): Promise<void> {
-  if (!(await claimVerificationReminder(deps.db, key))) {
-    counter.add(`${key.reminder}${key.channel === "email" ? "Email" : "Sms"}AlreadyHandled`);
+async function deliver(deps: JobDeps, key: VerificationReminderKey, counter: Counter, gate: EmailGate, send: () => Promise<Delivery>): Promise<void> {
+  const label = `${key.reminder}${key.channel === "email" ? "Email" : "Sms"}`;
+  const result = await deliverClaimed(key.channel === "email" ? gate : null, {
+    claim: () => claimVerificationReminder(deps.db, key),
+    release: () => releaseVerificationReminder(deps.db, key),
+    finish: (outcome) => finishVerificationReminder(deps.db, key, { ...outcome, now: deps.now() }),
+    send,
+  });
+  if (result === "already_handled") {
+    counter.add(`${label}AlreadyHandled`);
     return;
   }
-  let delivery: Delivery;
-  try {
-    delivery = await send();
-  } catch (e) {
-    delivery = { status: "failed", error: errorName(e) };
+  if (result === "unavailable") {
+    counter.add("emailUnavailable");
+    return;
   }
-  await finishVerificationReminder(deps.db, key, { ...delivery, now: deps.now() });
-  counter.add(`${key.reminder}${key.channel === "email" ? "Email" : "Sms"}${delivery.status[0].toUpperCase()}${delivery.status.slice(1)}`);
+  counter.add(`${label}${result[0].toUpperCase()}${result.slice(1)}`);
 }
 
 async function sendEmail(deps: JobDeps, requestId: string, to: string, content: { subject: string; html: string; text: string }): Promise<Delivery> {
@@ -63,6 +67,7 @@ async function sendEmail(deps: JobDeps, requestId: string, to: string, content: 
     await deps.email({ to, ...content });
     return { status: "sent" };
   } catch (e) {
+    if (isEmailUnavailable(e)) return { status: "unavailable" };
     console.error(`[jobs] verification-lifecycle email failed request=${requestId} to=${maskEmail(to)} error=${errorName(e)}`);
     return { status: "failed", error: errorName(e) };
   }
@@ -99,7 +104,7 @@ async function expireOne(deps: JobDeps, id: string, now: Date): Promise<ExpireOu
   });
 }
 
-async function runExpire(deps: JobDeps, now: Date, counter: Counter): Promise<void> {
+async function runExpire(deps: JobDeps, now: Date, counter: Counter, gate: EmailGate): Promise<void> {
   const ids = await expiringRequestIds(deps.db, now, deps.batchSize ?? EXPIRE_BATCH);
   counter.add("expireCandidates", ids.length);
   await counter.each(ids, (id) => id, async (id) => {
@@ -116,7 +121,7 @@ async function runExpire(deps: JobDeps, now: Date, counter: Counter): Promise<vo
     const recipient = await lifecycleRecipient(deps.db, outcome.listerUserId);
     if (!recipient) return;
     const url = `${deps.appUrl}${VERIFICATION_PATH}`;
-    await deliver(deps, { requestId: id, reminder: "expired", channel: "email" }, counter, () =>
+    await deliver(deps, { requestId: id, reminder: "expired", channel: "email" }, counter, gate, () =>
       sendEmail(deps, id, recipient.email, verificationExpiredEmail(recipient.name, { endedOn: formatNairobiDate(outcome.endedAt) }, url)),
     );
   });
@@ -124,7 +129,7 @@ async function runExpire(deps: JobDeps, now: Date, counter: Counter): Promise<vo
 
 /* 2. Re-review reminders ----------------------------------------------------- */
 
-async function runReminders(deps: JobDeps, now: Date, counter: Counter): Promise<void> {
+async function runReminders(deps: JobDeps, now: Date, counter: Counter, gate: EmailGate): Promise<void> {
   const candidates = await rereviewReminderCandidates(deps.db, now, deps.batchSize ?? REMIND_BATCH);
   counter.add("reminderCandidates", candidates.length);
   await counter.each(candidates, (c) => c.requestId, async (candidate) => {
@@ -134,10 +139,10 @@ async function runReminders(deps: JobDeps, now: Date, counter: Counter): Promise
     const details = { reminder, endsOn: formatNairobiDate(candidate.reviewExpiresAt) };
     const url = `${deps.appUrl}${VERIFICATION_PATH}`;
     const base = { requestId: candidate.requestId, reminder };
-    await deliver(deps, { ...base, channel: "email" }, counter, async () =>
+    await deliver(deps, { ...base, channel: "email" }, counter, gate, async () =>
       recipient ? sendEmail(deps, candidate.requestId, recipient.email, rereviewDueEmail(recipient.name, details, url)) : { status: "skipped", error: "no_user" },
     );
-    await deliver(deps, { ...base, channel: "sms" }, counter, () => sendSms(deps, candidate.requestId, recipient, rereviewDueSms(details, url)));
+    await deliver(deps, { ...base, channel: "sms" }, counter, gate, () => sendSms(deps, candidate.requestId, recipient, rereviewDueSms(details, url)));
   });
 }
 
@@ -189,9 +194,15 @@ async function runPurge(deps: JobDeps, now: Date, counter: Counter): Promise<voi
 export async function runVerificationLifecycle(deps: JobDeps): Promise<JobResult> {
   const now = deps.now();
   const counter = new Counter("verification-lifecycle");
-  for (const step of [runExpire, runReminders, runPurge]) {
+  const gate = new EmailGate("verification-lifecycle", deps.emailReady);
+  const steps = [
+    { name: "runExpire", run: () => runExpire(deps, now, counter, gate) },
+    { name: "runReminders", run: () => runReminders(deps, now, counter, gate) },
+    { name: "runPurge", run: () => runPurge(deps, now, counter) },
+  ];
+  for (const step of steps) {
     try {
-      await step(deps, now, counter);
+      await step.run();
     } catch (e) {
       counter.add("stepFailed");
       console.error(`[jobs] verification-lifecycle step ${step.name} failed error=${errorName(e)}`);

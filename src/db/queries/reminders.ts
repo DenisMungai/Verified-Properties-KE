@@ -48,6 +48,17 @@ export async function claimReminder(db: DbExecutor, key: ReminderKey): Promise<b
   return reclaimed.length > 0;
 }
 
+/**
+ * Undoes a claim when email could not be sent at all (prompt `reminder-email-attempt-guard`):
+ * the `pending` row is deleted, which restores "not yet attempted" exactly, because
+ * `reminderCandidates` re-enumerates a due reminder on every run. Safe against an overlapping run,
+ * which can only re-create the row and be refused the same way — this is reachable only when
+ * nothing was sent, so it can never cause a second send.
+ */
+export async function releaseReminder(db: DbExecutor, key: ReminderKey): Promise<void> {
+  await db.delete(billingReminders).where(and(keyCondition(key), eq(billingReminders.status, "pending")));
+}
+
 export async function finishReminder(
   db: DbExecutor,
   key: ReminderKey,

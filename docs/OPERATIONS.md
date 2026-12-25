@@ -468,9 +468,24 @@ below is done as part of ordinary implementation work.
 
    **The cost is deferred, not current.** Both reminder jobs open Postgres before they reach the
    email step, so while Neon is over quota they return 500 and burn no attempts. The real deadline
-   is the allowance reset on **2027-01-01**: from the first successful run after it, every due
-   reminder starts spending its three attempts against an unverified sender. Verify the domain
-   before then, not before the site is "live".
+   was the allowance reset on **2027-01-01**: from the first successful run after it, every due
+   reminder would have started spending its three attempts against an unverified sender.
+
+   **Guarded since 2026-12-25** (`prompts/reminder-email-attempt-guard.md`). An attempt is now
+   spent only when a message reached Resend and Resend took responsibility for it. With no
+   `RESEND_API_KEY` / `EMAIL_FROM`, the sending jobs claim nothing at all; if Resend refuses the
+   sender or the credential mid-run (`validation_error`, `invalid_from_address`, the api-key and
+   quota codes), the claim is released — the reminder row is deleted, a notification delivery is
+   rolled back one attempt — and the rest of that run is skipped. So the reset no longer burns the
+   reminder window, and a verified domain picks up every still-due reminder on the next run.
+   Two things this does **not** change: no mail is sent until the domain is verified, and a
+   reminder whose due window (5 days, then 1 day before the period end) passes while mail is off is
+   simply never sent — it is not queued for later. The `notifications` job also holds its wake gate
+   for `EMAIL_UNAVAILABLE_WAKE_MIN` (60 minutes) while email is unusable, so released rows do not
+   make it reopen Postgres every five minutes.
+
+   Watch for `emailUnavailable` in a job summary: that is this guard working, and it means mail is
+   not going out. Verify the domain; it is still the only thing that makes reminders arrive.
 
    The Better Auth half of this step still stands and is unaffected by the skip: `baseURL` and
    `trustedOrigins` come from `NEXT_PUBLIC_APP_URL`, which moved to the apex in step 2.
@@ -804,7 +819,12 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 ## 7. Not monitored yet
 
 - **Email delivery.** Resend has no domain for this site yet. Once it does, add Resend's bounce and
-  complaint webhooks or alerts.
+  complaint webhooks or alerts. Until then no mail is sent, and nothing alerts on it: the
+  `emailUnavailable` count in the `renewal-reminders`, `verification-lifecycle`, `notifications`
+  and `review-reminders` summaries is the only signal, and it has to be read in the logs. The
+  guard of 2026-12-25 keeps those sends from spending their attempts (provider step 7), which makes
+  the silence recoverable, not visible. An `email` check on `/api/health/ops/<token>` is the
+  obvious follow-up.
 - **Payment webhooks.** Monitored since 2026-12-25: the `payment_webhooks` ops check catches both
   a stalled webhook path and a refused webhook (sections 1 and 2). What is still unmonitored is
   Paystack's own settlement and payout failures, which show only in their dashboard.

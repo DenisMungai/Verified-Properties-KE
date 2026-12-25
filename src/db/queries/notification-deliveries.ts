@@ -63,6 +63,28 @@ export async function reclaimDelivery(db: DbExecutor, key: DeliveryKey, now: Dat
   return reclaimed.length > 0;
 }
 
+/**
+ * Undoes a claim when email could not be sent at all (prompt `reminder-email-attempt-guard`). The
+ * row is kept, because here it *is* the queue — the event that enqueued it has passed and nothing
+ * would enumerate it again — so the attempt this run took is rolled back instead and the row goes
+ * back to `failed`, retryable from the next run. Only ever called when nothing was sent.
+ */
+export async function releaseDelivery(db: DbExecutor, key: DeliveryKey, now: Date): Promise<void> {
+  await db
+    .update(nd)
+    .set({ status: "failed", lastError: "email_unavailable", attempts: sql`greatest(${nd.attempts} - 1, 0)`, updatedAt: now })
+    .where(and(keyCondition(key), eq(nd.status, "pending")));
+}
+
+/**
+ * The digest's claim, dropped rather than rolled back: `review_digest` rows are keyed by the
+ * Nairobi date and are never retried, so deleting an unsent claim is what lets a later run the
+ * same day send the digest once email works.
+ */
+export async function discardDelivery(db: DbExecutor, key: DeliveryKey): Promise<void> {
+  await db.delete(nd).where(and(keyCondition(key), eq(nd.status, "pending")));
+}
+
 export async function finishDelivery(
   db: DbExecutor,
   key: DeliveryKey,

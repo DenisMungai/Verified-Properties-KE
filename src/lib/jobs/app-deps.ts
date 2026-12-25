@@ -2,6 +2,7 @@ import "server-only";
 import { getBillingDeps } from "@/lib/billing/app-deps";
 import { getCardDeps } from "@/lib/card";
 import { getServerEnv } from "@/lib/env";
+import { emailReady } from "@/lib/email/send";
 import { createSmsTransport, type SmsTransport } from "@/lib/sms/send";
 import { getPrivateStore, getPublicStore, getStorageMode } from "@/lib/storage";
 import { signingKeysFrom, type SigningKeys } from "./signature";
@@ -21,6 +22,7 @@ export function getJobDeps(): JobDeps {
     email: billing.email,
     appUrl: billing.appUrl,
     sms,
+    emailReady: emailReady({ resendApiKey: env.RESEND_API_KEY, emailFrom: env.EMAIL_FROM }),
     card: getCardDeps(),
     storage: getStorageMode() === "none" ? null : { public: getPublicStore(), private: getPrivateStore() },
   };

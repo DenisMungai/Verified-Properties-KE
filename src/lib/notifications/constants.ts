@@ -15,6 +15,13 @@ export const RETRY_BACKOFF_MIN = 10;
 /** A `pending` row this old was abandoned mid-send and may be reclaimed. */
 export const STUCK_PENDING_MIN = 15;
 
+/**
+ * How long the `notifications` job holds off when email cannot be sent at all. Released rows stay
+ * due, so without this the job would wake on every tick and open Postgres each time for work it
+ * still cannot do (prompt `reminder-email-attempt-guard`; the Neon allowance in `docs/OPERATIONS.md`).
+ */
+export const EMAIL_UNAVAILABLE_WAKE_MIN = 60;
+
 /** Queue items waiting longer than this go into the moderators' daily digest. */
 export const REVIEW_OVERDUE_H = 24;
 
@@ -28,6 +35,12 @@ export const RETRY_BATCH = 50;
 
 export type DeliveryKind = "message_alert" | "payment_receipt" | "review_digest";
 export type DeliveryStatus = "sent" | "failed" | "skipped";
+/**
+ * A send's outcome. `unavailable` is not a status and is never stored: it says email could not be
+ * sent at all, so the claim was released and no attempt was spent
+ * (prompt `reminder-email-attempt-guard`).
+ */
+export type DeliveryOutcome = DeliveryStatus | "unavailable";
 
 /** Reasons recorded in `last_error` when an alert is not sent. */
 export type SkipReason = "conversation_closed" | "blocked" | "email_unverified" | "read" | "not_found";

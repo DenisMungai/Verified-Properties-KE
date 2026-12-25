@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { EmailNotConfiguredError, createTransport, maskEmail } from "./send";
+import {
+  EmailNotConfiguredError,
+  EmailSenderUnavailableError,
+  createTransport,
+  emailReady,
+  isEmailUnavailable,
+  isSenderUnavailableCode,
+  maskEmail,
+} from "./send";
 import { agencyInviteEmail, agencyRemovedEmail, firstName, passwordResetEmail, paymentReceiptEmail, verificationEmail } from "./templates";
 
 const url = "http://localhost:3000/api/auth/verify-email?token=abc&callbackURL=%2Faccount";
@@ -69,6 +77,52 @@ describe("createTransport", () => {
   it("refuses to send in production without Resend", async () => {
     const send = createTransport({ nodeEnv: "production" });
     await expect(send(message)).rejects.toBeInstanceOf(EmailNotConfiguredError);
+  });
+});
+
+/* Prompt `reminder-email-attempt-guard`: what must never spend a reminder's attempt. */
+
+describe("email availability", () => {
+  it("counts the unconfigured production transport as unavailable, not as a failed send", () => {
+    expect(isEmailUnavailable(new EmailNotConfiguredError())).toBe(true);
+    expect(isEmailUnavailable(new EmailSenderUnavailableError("validation_error"))).toBe(true);
+  });
+
+  it("leaves a real send failure alone, so it still spends an attempt", () => {
+    expect(isEmailUnavailable(new Error("Resend rejected the email: internal_server_error"))).toBe(false);
+    expect(isEmailUnavailable(new TypeError("fetch failed"))).toBe(false);
+    expect(isEmailUnavailable("validation_error")).toBe(false);
+    expect(isEmailUnavailable(null)).toBe(false);
+  });
+
+  it("treats sender, credential and capacity codes as unavailable and recipient codes as failures", () => {
+    // An unverified sending domain, which is exactly our state until Resend step 7 is done.
+    expect(isSenderUnavailableCode("validation_error")).toBe(true);
+    expect(isSenderUnavailableCode("invalid_from_address")).toBe(true);
+    expect(isSenderUnavailableCode("missing_api_key")).toBe(true);
+    expect(isSenderUnavailableCode("invalid_api_key")).toBe(true);
+    expect(isSenderUnavailableCode("restricted_api_key")).toBe(true);
+    expect(isSenderUnavailableCode("daily_quota_exceeded")).toBe(true);
+    expect(isSenderUnavailableCode("internal_server_error")).toBe(false);
+    expect(isSenderUnavailableCode("invalid_attachment")).toBe(false);
+    expect(isSenderUnavailableCode("missing_required_field")).toBe(false);
+    expect(isSenderUnavailableCode("not_found")).toBe(false);
+  });
+
+  it("keeps the Resend code on the error without the address", () => {
+    const error = new EmailSenderUnavailableError("validation_error");
+    expect(error.code).toBe("validation_error");
+    expect(error.name).toBe("EmailSenderUnavailableError");
+    expect(error.message).not.toContain("@");
+  });
+
+  it("is ready whenever createTransport can deliver, and only then", () => {
+    expect(emailReady({ nodeEnv: "production" })).toBe(false);
+    expect(emailReady({ resendApiKey: "re_x", nodeEnv: "production" })).toBe(false);
+    expect(emailReady({ emailFrom: "a@b.co.ke", nodeEnv: "production" })).toBe(false);
+    expect(emailReady({ resendApiKey: "re_x", emailFrom: "a@b.co.ke", nodeEnv: "production" })).toBe(true);
+    // Development prints to the console, which counts as delivered for job purposes.
+    expect(emailReady({ nodeEnv: "development" })).toBe(true);
   });
 });
 

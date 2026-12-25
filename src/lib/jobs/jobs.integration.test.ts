@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { DbExecutor } from "@/db/executor";
 import * as schema from "@/db/schema";
 import { cardSettingsFor } from "@/lib/card/config";
-import type { EmailMessage } from "@/lib/email/send";
+import { EmailSenderUnavailableError, type EmailMessage } from "@/lib/email/send";
 import { parseServerEnv } from "@/lib/env";
 import { confirmPayment } from "@/lib/payments/confirm";
 import { createMemoryLimiter } from "@/lib/rate-limit";
@@ -38,6 +38,8 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
   let emails: EmailMessage[];
   let texts: SmsMessage[];
   let failEmails: number;
+  /** Resend refusing our sender, which spends no attempt (prompt `reminder-email-attempt-guard`). */
+  let senderUnavailable: boolean;
   let gateway: FakeCardGateway;
   let deps: JobDeps;
   let starter: string;
@@ -59,6 +61,7 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     emails = [];
     texts = [];
     failEmails = 0;
+    senderUnavailable = false;
     gateway = createFakeCardGateway();
     const env = parseServerEnv({
       DATABASE_URL: "postgres://unused",
@@ -70,6 +73,7 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
       now: () => clock,
       rateLimiter: createMemoryLimiter(),
       email: async (message: EmailMessage) => {
+        if (senderUnavailable) throw new EmailSenderUnavailableError("validation_error");
         if (failEmails > 0) {
           failEmails -= 1;
           const error = new Error("down");
@@ -87,6 +91,7 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     deps = {
       ...core,
       sms,
+      emailReady: true,
       card: { ...core, gateway, settings: cardSettingsFor(env, "test")! },
       storage: { public: createMemoryStore(), private: createMemoryStore() },
       batchSize: 1000,
@@ -406,6 +411,44 @@ describe.skipIf(!url)("Background jobs (integration)", { timeout: 60_000 }, () =
     expect(mine().map((e) => e.to).sort()).toEqual(["job_rem_admin1@jobs.test", "job_rem_admin2@jobs.test"]);
     expect(mine()[0].text).toContain("plan=t_job_pro");
     expect((await one<{ attempts: number }>(`select attempts from billing_reminders where subscription_id = $1 and channel = 'email'`, [subId])).attempts).toBe(2);
+  });
+
+  /* Prompt `reminder-email-attempt-guard` ----------------------------------- */
+
+  it("spends no attempt when email cannot be sent, and sends once it can", async () => {
+    const owner = await insertUser("job_unavail", { phone: "+254712345600" });
+    const periodEnd = new Date(clock.getTime() + 3 * DAY);
+    const subId = await insertSub({ userId: owner }, starter, periodEnd);
+    const mine = () => emails.filter((e) => e.to.startsWith("job_unavail"));
+    const rows = () =>
+      client
+        .query<{ channel: string; status: string; attempts: number }>(
+          `select channel, status, attempts from billing_reminders where subscription_id = $1 order by channel`,
+          [subId],
+        )
+        .then((r) => r.rows);
+
+    // 1. The transport refuses outright: nothing is claimed for email.
+    deps = { ...deps, emailReady: false };
+    const first = await runRenewalReminders(deps);
+    expect(mine()).toHaveLength(0);
+    expect(first.counts.emailUnavailable).toBeGreaterThan(0);
+    expect(await rows()).toEqual([{ channel: "sms", status: "sent", attempts: 1 }]);
+
+    // 2. Configured, but Resend refuses the sender mid-send: the claim is released, not failed.
+    deps = { ...deps, emailReady: true };
+    senderUnavailable = true;
+    const second = await runRenewalReminders(deps);
+    expect(mine()).toHaveLength(0);
+    expect(second.counts.emailUnavailable).toBeGreaterThan(0);
+    expect((await rows()).filter((r) => r.channel === "email")).toEqual([]);
+
+    // 3. The sender works: the same still-due reminder goes out, with its budget untouched.
+    senderUnavailable = false;
+    await runRenewalReminders(deps);
+    expect(mine()).toHaveLength(1);
+    expect(mine()[0].subject).toBe("Your Starter plan ends in 5 days");
+    expect((await rows()).find((r) => r.channel === "email")).toEqual({ channel: "email", status: "sent", attempts: 1 });
   });
 
   /* ---------------------------------------------------------------------- */

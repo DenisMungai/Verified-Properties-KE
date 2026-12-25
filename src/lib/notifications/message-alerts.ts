@@ -1,11 +1,11 @@
 import "server-only";
 import type { MessageAlert } from "@/db/queries/message-alerts";
-import { finishDelivery, type DeliveryKey } from "@/db/queries/notification-deliveries";
-import { maskEmail } from "@/lib/email/send";
+import { finishDelivery, releaseDelivery, type DeliveryKey } from "@/db/queries/notification-deliveries";
+import { isEmailUnavailable, maskEmail } from "@/lib/email/send";
 import { messageAlertEmail } from "@/lib/email/templates";
 import { errorName } from "@/lib/log";
 import { conversationHref } from "@/lib/messaging/paths";
-import type { DeliveryStatus, SkipReason } from "./constants";
+import type { DeliveryOutcome, SkipReason } from "./constants";
 import type { NotificationDeps } from "./deps";
 
 /**
@@ -26,7 +26,7 @@ export function alertSkipReason(alert: Pick<MessageAlert, "read" | "closed" | "b
   return null;
 }
 
-export async function deliverMessageAlert(deps: NotificationDeps, alert: MessageAlert): Promise<DeliveryStatus> {
+export async function deliverMessageAlert(deps: NotificationDeps, alert: MessageAlert): Promise<DeliveryOutcome> {
   const key = alertKey(alert);
   const reason = alertSkipReason(alert);
   if (reason) {
@@ -40,6 +40,10 @@ export async function deliverMessageAlert(deps: NotificationDeps, alert: Message
       ...messageAlertEmail(alert.recipientName, { listingTitle: alert.listingTitle, unreadCount: alert.unreadCount }, url),
     });
   } catch (error) {
+    if (isEmailUnavailable(error)) {
+      await releaseDelivery(deps.db, key, deps.now());
+      return "unavailable";
+    }
     const name = errorName(error);
     console.error(`[notifications] message alert failed conversation=${alert.conversationId} to=${maskEmail(alert.recipientEmail)} error=${name}`);
     await finishDelivery(deps.db, key, { status: "failed", error: name, now: deps.now() });
