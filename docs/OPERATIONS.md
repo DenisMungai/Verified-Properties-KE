@@ -96,8 +96,10 @@ project's convention. Checks after it: typecheck, lint, 621 tests, `next build`,
 One caveat left. Vercel production has run 16.5.3 since `e0e32dbb` deployed on 2026-12-23
 (`dpl_5157GmhQCR7XKVqpVfdpvDL41EYf`, state READY), so those advisories are cleared there. But the
 Cloudflare Worker's caching is vinext's own implementation, not Next's, so the Next patch does not
-by itself prove the Worker is unaffected by the equivalent bugs — and the deployed Worker is older
-than this upgrade (see **The deployed Worker is stale** below).
+by itself prove the Worker is unaffected by the equivalent bugs. The bundle itself is no longer
+behind, though: the Worker deployed on 2026-12-25 (version `714294d9-0d9c-4ca1-8ae8-8727c3835c45`)
+was built from `main` at `342e3cc3`, which carries 16.5.3. Earlier notes below describing the
+deployed Worker as older than this upgrade are superseded.
 
 Clearing `.next/types` is needed whenever Next's version changes: the generated `validator.ts` and
 `routes.d.ts` go out of step and `tsc` fails on them, which looks like a source error and is not.
@@ -125,7 +127,11 @@ opens no connection. So that 503 dates the bundle and says nothing about Neon. *
 2026-12-24**: rebuilt with `npm run build:vinext` and redeployed as version
 `4516b19f-7b35-4cda-b210-62b77481ddb9`, which answers `/api/health` with 200 `{"status":"ok"}` on
 both the apex and the workers.dev host — a body the old bundle could not produce, so it is the
-check that proves the replacement.
+check that proves the replacement. **Superseded 2026-12-25**: the live Worker is now version
+`714294d9-0d9c-4ca1-8ae8-8727c3835c45` (startup 7 ms, 4,750 KiB, 1,353 KiB gzipped, 6 new assets),
+built from `342e3cc3` and smoke-tested on the apex: `/`, `/properties`, `/pricing`, `/sign-in`
+and `/api/health` all 200 with `ssl_verify_result=0`, `/api/health` answering `{"status":"ok"}`,
+`/api/health/ops/<wrong token>` a bare 404, and `www` still 301ing with path and query intact.
 
 **Blocker — Neon compute quota.** Every connection string obtainable for project
 `falling-sky-58396938` (pooled and direct, production branch `br-mute-star-b92vpkso` and dev
@@ -496,6 +502,18 @@ below is done as part of ordinary implementation work.
    path, not a resting state: Hobby does not permit serving this site's paying traffic, so fix
    forward and return to Cloudflare. Keep the Vercel project and its production environment intact
    until Cloudflare has been stable.
+
+**A deploy that ends in `fetch failed` is usually half-done, and retrying finishes it.** On
+2026-12-25 `npm run deploy:vinext` uploaded the 6 new assets, listed the four bindings, then
+printed `{"error":{"kind":"command","message":"fetch failed"}}` and `cf deploy failed with exit
+code 1` — the asset upload had succeeded and the Worker script upload had not. Nothing was live
+from that attempt and nothing was broken by it: asset filenames are content-hashed, so the orphaned
+uploads were invisible to the running bundle. Re-running the same command straight away reported
+`No updated asset files to upload` and completed in about 26 seconds. So on `fetch failed`, check
+whether a version id and `Deployed ... triggers` were printed; if they were not, just run the
+command again rather than rebuilding. Only treat it as a real failure if the retry fails too, and
+confirm either way by curling the apex — a version id in the output is the only proof the Worker
+changed.
 
 Do not run a real payment during preview testing. Do not migrate, seed, reset, or otherwise mutate
 the production database during hosting setup.
