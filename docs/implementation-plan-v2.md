@@ -14,7 +14,7 @@ VerifiedPropertiesKE (formerly PropertyHub) is a Kenyan property marketplace whe
 agencies, owners and developers pay a monthly subscription to list property, and pay a separate
 monthly fee for a verified tick that ranks them first in search and on the home page. Buyers and
 tenants search, save listings and contact listers for free. It runs on Next.js and Neon Postgres,
-with M-Pesa as the payment method from launch.
+with payments collected through Paystack from launch, where the payer chooses M-Pesa or a card.
 
 Version 2.0 replaces v1.1. What changed:
 
@@ -24,12 +24,19 @@ Version 2.0 replaces v1.1. What changed:
   the badge itself. The badge shows only while the review has passed and the subscription is paid.
 - **Priority ranking.** Verified listers appear first in search results and own the home-page
   featured slots, with fair rotation among them.
-- **M-Pesa moved into the core build.** Daraja STK Push, callbacks and reconciliation are now
-  Phase 1 work, not a post-launch option.
+- **Payments moved into the core build.** Taking subscription payments, confirming them and
+  reconciling them are now Phase 1 work, not a post-launch option.
 - **Stack fixes.** Upstash QStash for background jobs, a Google Maps versus Mapbox test before
   Phase 3, polling for chat at launch.
 - **New defaults.** Verified listers' phone numbers are public. Only unverified listers' listings
   are reviewed before going live.
+- **Amendment, 2026-12-24: the payment gateway changed.** As first written, v2.0 collected M-Pesa
+  through a direct integration of our own, with Paystack as an optional Phase 5 addition for cards.
+  That integration was removed on 2026-12-24 (commit `356a968d`; `AGENTS.md` §6 names the prompt
+  and what it decided), and every payment now goes through Paystack's hosted checkout, where the
+  payer still chooses M-Pesa or a card. The `payments` table keeps the columns that integration
+  used — a checkout request id, a receipt number and the payer's phone — so payments taken before
+  the cutover stay readable. The sections below read as corrected, not as first written.
 
 > **Where things stand:** Phase 0 (foundation) is complete and delivered as
 > propertyhub-phase0.zip. Phase 1 (marketplace MVP with listing subscriptions) is next. With
@@ -83,7 +90,7 @@ realtime were revised.
 | ORM and migrations | Drizzle ORM and Drizzle Kit | Better PostGIS support than Prisma |
 | Validation | Zod | Shared between forms and server handlers |
 | Authentication | Better Auth | Email and password, email verification, reset |
-| **Payments (new)** | **M-Pesa Daraja API (STK Push)** | Subscription payments from launch. Card payments through Paystack are an optional Phase 5 addition |
+| **Payments (new)** | **Paystack (hosted checkout)** | Subscription payments from launch. The payer chooses M-Pesa or a card on Paystack's own page: the `card` and `mobile_money` channels are both enabled |
 | File storage | Cloudflare R2 | Public bucket for listing images; private bucket for verification documents |
 | **Background jobs (changed)** | **Upstash QStash** | Replaces Vercel Cron: retries, backoff, scheduled and delayed jobs, signed requests. Covers renewals, reminders, expiry and payment checks |
 | **Maps and geocoding (changed)** | **Google Maps or Mapbox, decided by test** | Test both on 50 real Kenyan addresses before Phase 3; keep the provider behind an adapter |
@@ -92,10 +99,10 @@ realtime were revised.
 | Rate limiting | Upstash Redis | Login, signup, inquiries, messages, autocomplete, payment start |
 | **Realtime chat (changed)** | **Polling every 10 to 15 seconds** | Avoids Vercel function time limits on server-sent events; move to Ably or Pusher only if users notice delay |
 | Search | Postgres full-text search with pg_trgm | Enough at launch; no separate search service |
-| Testing | Vitest and Playwright | Unit, integration and critical end-to-end flows, including payment callbacks against the Daraja sandbox |
+| Testing | Vitest and Playwright | Unit, integration and critical end-to-end flows, including payment webhooks and Verify against Paystack's test keys |
 | Hosting and monitoring | Vercel, Neon, an error-monitoring provider | Structured logs with no secrets or personal data |
 
-Privileged keys (database URLs, storage secrets, Daraja consumer key and secret, passkey, QStash
+Privileged keys (database URLs, storage secrets, the Paystack secret key, QStash
 signing keys, email and map secrets) stay server-side. Only the app URL and a restricted public
 map token reach the browser. A committed .env.example documents every variable with placeholder
 values only.
@@ -124,45 +131,56 @@ Neon practices:
 
 ## 4. Subscriptions, payments and entitlements
 
-Payments go through M-Pesa STK Push. The server, never the browser, decides what a lister is
-entitled to, based on confirmed payments only.
+Payments go through Paystack's hosted checkout, where the payer chooses M-Pesa or a card. The
+server, never the browser, decides what a lister is entitled to, based on confirmed payments only.
 
 **Payment flow**
 
-1. The lister picks a plan or the verification add-on and confirms their M-Pesa number.
-2. The server creates a pending payment with an invoice number and sends an STK Push through
-   Daraja.
-3. The lister enters their M-Pesa PIN on their phone.
-4. Safaricom calls the callback URL with the result. The server records the raw callback, then
-   confirms the result with the STK Push Query API before trusting it.
-5. On success, one database transaction marks the payment paid, extends the subscription by one
-   billing period and restores any paused listings or badge.
-6. The lister gets an on-screen confirmation, an emailed receipt and an SMS if enabled.
+1. The lister picks a plan or the verification add-on.
+2. The server checks eligibility and the plan-change rules, then creates a pending payment and an
+   invoice, with the price read from the plans table.
+3. After that transaction commits, the server calls Paystack's Initialize Transaction: the invoice
+   amount in KES in the smallest unit, the `card` and `mobile_money` channels, and a return URL.
+4. The browser goes to Paystack's hosted payment page, where the payer chooses M-Pesa or a card and
+   pays. Card details and the M-Pesa PIN never reach us.
+5. Paystack returns the payer to the billing return page, which polls for the result while the
+   webhook arrives separately.
+6. Every webhook is checked against its signature over the raw bytes and Paystack's published IP
+   allowlist, then confirmed with the Verify Transaction API before anything is acted on.
+7. On a verified success, one database transaction marks the payment paid, extends the subscription
+   by one billing period and restores any paused listings or badge.
+8. The lister gets an on-screen confirmation, an emailed receipt and an SMS if enabled.
 
-If STK Push fails or times out, the lister can pay manually to the Paybill using their invoice
-number as the account number. A C2B confirmation callback matches it to the invoice.
+If the webhook never arrives, three fallbacks pick the payment up: the payment-checks job re-runs
+Verify 15 minutes after the payment started, the nightly reconciliation job follows up on what is
+still pending, and a billing admin can record an off-platform payment against the invoice.
+Confirmation can be late, but it is not missed.
 
 **Payment security**
 
-- Daraja callbacks are not signed. Protect the callback URL with a secret path token, accept only
-  Safaricom's published IP ranges, and always confirm with the Query API.
-- Make every write idempotent. The CheckoutRequestID and the M-Pesa receipt number are unique in
-  the database, so a repeated callback changes nothing.
+- Check every webhook three ways, in this order: Paystack's signature over the **raw bytes**
+  first, then the published source-IP allowlist, then confirmation with the Verify Transaction API.
+  A webhook is never trusted on its own say-so.
+- Make every write idempotent. The gateway reference is unique in the database, so a repeated
+  webhook changes nothing.
 - Never trust amounts or plan IDs from the browser. Prices come from the plans table at the moment
   the invoice is created.
-- A nightly reconciliation job compares paid invoices with M-Pesa transaction records and flags
-  mismatches for admins.
-- Rate-limit payment starts per user and per phone number to stop STK Push spam.
+- An amount that does not match the invoice is flagged for a billing admin, never activated.
+- Record every webhook, verify result and status change in payment_events, which is append-only.
+- A nightly reconciliation job checks paid invoices and reports the previous Nairobi day's totals,
+  so a billing admin can hand-check them against Paystack's settlement report, and flags
+  mismatches.
+- Rate-limit payment starts per user to stop checkout spam.
 
 **Billing rules**
 
 - A billing period is 30 days from the confirmed payment.
 - Reminders go out 5 days and 1 day before expiry, by email and SMS, each with a one-tap Renew
-  link that starts a new STK Push.
+  link that opens a new checkout.
 - An upgrade takes effect at once, with unused days credited. A downgrade takes effect at the end
   of the period.
-- Optional auto-renewal: evaluate M-Pesa Ratiba standing orders and Paystack card billing in
-  Phase 5. At launch, renewal is a manual STK Push.
+- Optional auto-renewal: evaluate Paystack's recurring charges against a saved authorization in
+  Phase 5. At launch, renewal is a manual payment.
 - Receipts carry an invoice number, plan, period and amount. Confirm KRA eTIMS invoicing and VAT
   treatment with an accountant before launch.
 
@@ -249,8 +267,8 @@ now depends on payment as well as review.
 - **Listing statuses:** draft, pending_review, published, paused (new: plan lapsed or over limit),
   rejected, rented, sold, withdrawn, archived. Only published listings appear in public search.
 - **Database constraints** back up app validation: non-negative prices, positive areas, rent
-  period only on rent listings, valid coordinates, message length limits, unique M-Pesa receipt
-  numbers, non-negative payment amounts.
+  period only on rent listings, valid coordinates, message length limits, unique payment
+  references (and unique values in the legacy M-Pesa receipt column), non-negative payment amounts.
 - **Money** is stored as whole Kenyan shillings in integer columns, never as floats.
 
 **New billing tables**
@@ -260,8 +278,8 @@ now depends on payment as well as review.
 | plans | Plan code, kind (listing or verification), name, monthly price in KES, active-listing limit, active flag. Prices change by adding a plan version, never by editing a paid one |
 | subscriptions | Owner (lister or agency), plan, status (pending, active, past_due, paused, cancelled, expired), current period start and end, grace end |
 | invoices | Invoice number, subscription, amount, period covered, status (open, paid, void, refunded) |
-| payments | Invoice, phone number (stored masked in logs), CheckoutRequestID, M-Pesa receipt number, amount, status, raw callback payload, confirmed-at time |
-| payment_events | Append-only log of every callback, query result and status change, for reconciliation and disputes |
+| payments | Invoice, gateway reference, amount, method, status and confirmed-at time. The legacy M-Pesa columns (checkout request id, receipt number, payer phone, stored masked in logs) are kept so payments taken before 2026-12-24 stay readable |
+| payment_events | Append-only log of every webhook, verify result and status change, for reconciliation and disputes |
 | billing_audit_log | Admin actions on billing: refunds, credits, manual activations, with who, when and why |
 
 Tables already in the initial migration: users, user_roles, agencies, agency_members,
@@ -277,10 +295,10 @@ Phase 1.
 | Phase | Scope | Estimate | Status |
 |---|---|---|---|
 | Phase 0 · Foundation | Design tokens, UI kit, schema and migrations | 3 to 4 days | Complete (rebuilt here as S0) |
-| Phase 1 · Marketplace MVP with listing plans | Auth, M-Pesa listing subscriptions, listings, photos, search, inquiries | 3 to 4 weeks | Next |
+| Phase 1 · Marketplace MVP with listing plans | Auth, paid listing subscriptions, listings, photos, search, inquiries | 3 to 4 weeks | Next |
 | Phase 2 · Paid verification and messaging | Verification add-on, priority ranking, featured slots, chat, alerts | 2 to 2.5 weeks | Planned |
 | Phase 3 · Location experience | Maps provider test, PostGIS, List and Map search, location privacy | 1.5 to 2 weeks | Planned |
-| Phase 4 · Hardening and launch | Security tests, M-Pesa go-live, accessibility, compliance | 1.5 to 2 weeks | Planned |
+| Phase 4 · Hardening and launch | Security tests, payments go-live, accessibility, compliance | 1.5 to 2 weeks | Planned |
 | Phase 5 · Growth features | Auto-renewal, annual plans, boosts, WhatsApp, reviews, saved searches | After launch | Optional |
 
 Each phase ends with a review against its exit criteria before the next one starts. Work is
@@ -311,8 +329,8 @@ Still to confirm:
 
 ## 9. Phase 1: Marketplace MVP with listing subscriptions
 
-Goal: an agent pays for a listing plan with M-Pesa, publishes a listing, and a buyer finds it,
-saves it and sends an inquiry. Estimate: 3 to 4 weeks (v1.1 was 2 to 3; billing adds about a
+Goal: an agent pays for a listing plan with M-Pesa or a card, publishes a listing, and a buyer
+finds it, saves it and sends an inquiry. Estimate: 3 to 4 weeks (v1.1 was 2 to 3; billing adds about a
 week).
 
 **Authentication and accounts**
@@ -326,20 +344,21 @@ week).
   saved listings.
 - Rate limits on login, signup and reset; reset responses never reveal whether an account exists.
 
-**Listing plans and M-Pesa billing**
+**Listing plans and billing**
 
 - Billing migration: plans, subscriptions, invoices, payments, payment_events, billing_audit_log.
 - Pricing page and plan picker, shown when a lister first tries to publish.
-- Daraja integration: OAuth token caching, STK Push, callback handler, STK Push Query
-  confirmation, C2B Paybill fallback. Build and test against the Daraja sandbox, then apply for
-  production go-live early because Safaricom approval can take time.
+- Paystack integration: Initialize Transaction with the secret key, the hosted checkout page with
+  the `card` and `mobile_money` channels, the webhook handler (signature over the raw bytes,
+  then the published IP allowlist) and Verify Transaction confirmation before anything is acted on.
+  Build and test against Paystack's test keys, then switch to live keys at go-live.
 - Entitlement checks on the server: publishing or un-pausing a listing is blocked when the plan
   is inactive or the active-listing limit is reached.
 - Lister billing page: current plan, renewal date, active listings against the limit, invoices and
   receipts, Renew and Change plan buttons.
 - QStash jobs: renewal reminders, grace-period expiry, pausing listings, nightly reconciliation.
 - Admin billing screen: search payments by phone or receipt, view the event log, issue credits or
-  refunds, manually activate after a verified Paybill payment. Every action goes in
+  refunds, manually activate after a verified off-platform payment. Every action goes in
   billing_audit_log.
 
 **Listing management**
@@ -394,9 +413,9 @@ week).
 - ESLint, CI (typecheck, tests, build) and Neon preview branches.
 - Seed script with clearly labelled sample data, sample plans and sandbox payments.
 
-> **Exit criteria:** an agent signs up, pays for a Starter plan through the Daraja sandbox, creates
+> **Exit criteria:** an agent signs up, pays for a Starter plan with Paystack's test keys, creates
 > a listing with photos and submits it; an admin approves it; it appears in search; a buyer saves
-> it and sends an inquiry the agent can see. A duplicate callback does not double-extend the plan.
+> it and sends an inquiry the agent can see. A duplicate webhook does not double-extend the plan.
 > When the plan lapses, the listing is paused after grace and returns on renewal. Unpublished and
 > paused listings are never public.
 
@@ -410,7 +429,7 @@ listers can message each other. Estimate: 2 to 2.5 weeks.
 - Verification statuses: unverified, payment_pending, under_review, verified, rejected, expired,
   suspended. The badge shows only when the review is verified and both subscriptions are active
   (section 6).
-- Flow: the lister picks the verification add-on, pays by STK Push, then uploads the required
+- Flow: the lister picks the verification add-on, pays on Paystack's checkout page, then uploads the required
   documents to the private R2 bucket. Collect only what the check needs. Documents are never
   served publicly.
 - Admin review screen: approve or reject with a reason, with a target of 2 working days. Decisions
@@ -500,8 +519,8 @@ chosen by test at the start of the phase. Estimate: 1.5 to 2 weeks.
 
 ## 12. Phase 4: Production hardening and launch
 
-Goal: make the platform safe to open and to take real money. This phase includes switching M-Pesa
-from sandbox to production. Estimate: 1.5 to 2 weeks.
+Goal: make the platform safe to open and to take real money. This phase includes switching
+Paystack from test keys to live keys. Estimate: 1.5 to 2 weeks.
 
 **Security and authorization tests**
 
@@ -512,20 +531,21 @@ from sandbox to production. Estimate: 1.5 to 2 weeks.
 - A user cannot grant themselves a role, mark themselves verified, extend their own subscription
   or change their ranking.
 - Publishing past the plan's listing limit, or with a lapsed plan, is refused by the server.
-- Payment callbacks: a forged callback from outside Safaricom's IPs is rejected; a replayed
-  callback does not double-credit; an amount that doesn't match the invoice is flagged, not
-  activated.
+- Payment webhooks: a webhook with no valid signature, or from outside Paystack's published IPs,
+  is rejected; a replayed webhook does not double-credit; an amount that doesn't match the invoice
+  is flagged, not activated.
 - Public APIs never expose exact coordinates, verification documents, payment details or private
   columns.
-- Rate limits stop obvious login, inquiry, messaging and STK Push abuse.
+- Rate limits stop obvious login, inquiry, messaging and payment-start abuse.
 - Optional defense in depth: Postgres row-level policies driven by a per-request session setting.
 
 **Payments go-live**
 
-- Daraja production credentials, Paybill or Till number, passkey and callback URL configured in
-  the hosting dashboard.
+- The live Paystack secret key set on the host, and the webhook URL registered in Paystack's
+  dashboard.
+- The signature check and the published IP allowlist confirmed against a real webhook delivery.
 - A real KES 1 test payment end to end on production, then refund it.
-- Reconciliation job running and its first report checked against the M-Pesa statement.
+- Reconciliation job running and its first report checked against Paystack's settlement report.
 - Refund and dispute process written down for billing admins.
 
 **Quality and operations**
@@ -537,7 +557,7 @@ from sandbox to production. Estimate: 1.5 to 2 weeks.
 - Accessibility audit: keyboard access, visible focus, contrast, labelled controls, 44px targets,
   200% zoom, 320px width.
 - Performance pass on images, query plans (ranking query especially) and layout shift.
-- Error monitoring and alerts, including an alert when payment callbacks stop arriving.
+- Error monitoring and alerts, including an alert when payment webhooks stop arriving.
   Structured logging, backup restore rehearsal, incident-response note.
 
 **Compliance and content**
@@ -554,12 +574,12 @@ from sandbox to production. Estimate: 1.5 to 2 weeks.
 
 ## 13. Phase 5: Growth features (after launch)
 
-After launch, the focus moves to making renewals easier and adding paid extras. M-Pesa is no
-longer in this phase because it is part of the core build.
+After launch, the focus moves to making renewals easier and adding paid extras. Payments are no
+longer in this phase because they are part of the core build.
 
-- **Auto-renewal:** M-Pesa Ratiba standing orders, if the API is available to the business, and
-  Paystack card billing for listers who prefer cards.
-- **Annual plans** at a discount, paid in one STK Push.
+- **Auto-renewal:** Paystack's recurring charges against the authorization a payer saved on an
+  earlier checkout, if the business is enabled for them.
+- **Annual plans** at a discount, paid in one checkout.
 - **Paid boosts:** a one-off fee to bump a single listing to the top of its area for 7 days,
   clearly labelled Promoted, for listers who want more than the verified tier gives.
 - **Agency pages** for verified agencies, with their team and all listings.
@@ -578,12 +598,12 @@ These rules apply in every phase. v2.0 adds rules for payments and paid ranking.
 |---|---|
 | Trust signals | Never fake or infer verification, reviews, availability or locations. Default to unverified when data is missing. Payment alone never makes anyone verified |
 | Paid ranking | Ranking boosts come only from server-side subscription and verification status. Paid placement is always disclosed. It reorders matching results and never adds listings that don't match |
-| Payments | Confirm every payment with Safaricom before acting on it. Every payment write is idempotent. Prices come from the server. Money is stored as whole shillings in integers |
+| Payments | Confirm every payment with Paystack's Verify Transaction API before acting on it. Every payment write is idempotent. Prices come from the server. Money is stored as whole shillings in integers |
 | Authorization | Every Server Action and route validates input, checks the session and permission, applies rate limits where abuse is possible, and returns typed errors without leaking internals |
-| Localization | KES shown as KSh 45,000,000; Kenyan phone formats (07xx, 01xx, +254) normalized to E.164 and to 2547XXXXXXXX for Daraja; county, town and neighbourhood stored separately; timestamps in UTC, shown in Nairobi time; area units always labelled |
+| Localization | KES shown as KSh 45,000,000; Kenyan phone formats (07xx, 01xx, +254) normalized to E.164; county, town and neighbourhood stored separately; timestamps in UTC, shown in Nairobi time; area units always labelled |
 | Accessibility | Keyboard support, visible focus, WCAG AA contrast, 44px targets, text or icons alongside colour, reduced-motion support, list alternative to the map. The verified tick has a text label, not just an icon |
 | Design fidelity | Markdown design tokens are the source of truth. The board's emerald values (#16834A, #116B3B) differ slightly from the specified tokens (#14833B, #087443) |
-| Testing data | Seeded data, the Daraja sandbox and a dedicated Neon branch; never run destructive tests or real payments against production outside the go-live check |
+| Testing data | Seeded data, Paystack's test keys and a dedicated Neon branch; never run destructive tests or real payments against production outside the go-live check |
 
 ## 15. Launch checklist
 
@@ -599,8 +619,10 @@ Every box is ticked before public launch.
 
 **Billing and payments**
 
-- [ ] Daraja production credentials live and a real test payment confirmed
-- [ ] Callbacks confirmed by the Query API, IP-restricted and idempotent
+- [ ] Paystack live secret key set on the host and a real test payment confirmed end to end
+- [ ] Webhook URL registered in Paystack's dashboard and reaching us
+- [ ] Webhooks checked against the signature over the raw bytes and the published IP allowlist
+- [ ] Every webhook confirmed with Verify before it is acted on, and repeat webhooks idempotent
 - [ ] Plan limits enforced on the server
 - [ ] Grace, pause and restore working for listing plans
 - [ ] Renewal reminders sent by email (and SMS if adopted)
@@ -623,7 +645,7 @@ Every box is ticked before public launch.
 - [ ] Email verification and password reset configured
 - [ ] Roles cannot be self-assigned
 - [ ] Authorization tests passing
-- [ ] Rate limits configured, including STK Push
+- [ ] Rate limits configured, including payment starts
 
 **Maps**
 
@@ -646,7 +668,7 @@ Not applicable at launch: Phase 3 was skipped (section 11). Only the first item 
 - [ ] .env.example committed without secrets
 - [ ] Production secrets set in hosting
 - [ ] Backup and restore rehearsed
-- [ ] Monitoring and alerts live, including payment-callback alerts
+- [ ] Monitoring and alerts live, including payment-webhook alerts
 - [ ] Privacy notice, terms, subscription and refund policy, moderation process published
 - [ ] Mobile, accessibility and security checks complete
 
@@ -665,7 +687,7 @@ billing work starts.
 | Grace period | 3 days | 7 days |
 | Moderation | Only unverified listers' listings reviewed before going live | Review all listings |
 | Contact details | Verified listers' phone numbers public; others hidden until a signed-in inquiry | Hidden for everyone until inquiry |
-| Renewal | Manual STK Push with reminders | Ratiba or card auto-renewal at launch |
+| Renewal | Manual payment with reminders | Paystack auto-renewal on a saved authorization at launch |
 | Sold and rented listings | Removed from public search | Kept visible as past inventory |
 | ORM | Drizzle | Prisma (weaker PostGIS support) |
 | Authentication | Better Auth | Auth.js or Neon Auth |

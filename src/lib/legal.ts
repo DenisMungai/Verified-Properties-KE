@@ -28,7 +28,7 @@ export const LEGAL: LegalFacts = {
 };
 
 /** When the wording below was last changed. */
-export const LEGAL_LAST_UPDATED = "2026-11-10";
+export const LEGAL_LAST_UPDATED = "2026-12-25";
 
 /** Privacy requests: inside the Data Protection Act's 14-day window for most rights. */
 export const PRIVACY_RESPONSE_DAYS = 7;

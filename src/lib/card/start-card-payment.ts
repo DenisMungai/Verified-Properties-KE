@@ -10,9 +10,9 @@ import { CARD_RETURN_PATH, cardReference, isPaystackCheckoutUrl } from "./config
 import type { CardDeps } from "./deps";
 
 /**
- * Starting a card payment (prompt S6 decision 16): same eligibility, plan-change rules and open
- * invoice as M-Pesa, then Paystack Initialize after the transaction commits. The browser is sent
- * to Paystack's hosted page; card details never reach us.
+ * Starting a payment (prompt S6 decision 16): eligibility, plan-change rules and the open invoice
+ * first, then Paystack Initialize after the transaction commits. The browser is sent to Paystack's
+ * hosted page, where the payer chooses M-Pesa or a card; card details never reach us.
  */
 
 export type StartCardCode = PurchaseRefusal | "use_schedule" | "rate_limited" | "not_configured" | "gateway_unavailable";
@@ -21,12 +21,12 @@ export type StartCardResult =
   | { ok: true; paymentId: string; invoiceNumber: string; authorizationUrl: string; kind: PlanChangeKind }
   | { ok: false; code: StartCardCode; message: string };
 
-export const CARD_UNAVAILABLE_MESSAGE = "Card payments are unavailable right now. Pay with M-Pesa instead.";
+export const PAYMENT_UNAVAILABLE_MESSAGE = "Payments are unavailable right now. Try again in a few minutes.";
 
 const MESSAGES: Record<Exclude<StartCardCode, "rate_limited">, string> = {
   ...PURCHASE_MESSAGES,
-  not_configured: CARD_UNAVAILABLE_MESSAGE,
-  gateway_unavailable: CARD_UNAVAILABLE_MESSAGE,
+  not_configured: PAYMENT_UNAVAILABLE_MESSAGE,
+  gateway_unavailable: PAYMENT_UNAVAILABLE_MESSAGE,
 };
 
 const fail = (code: Exclude<StartCardCode, "rate_limited">): StartCardResult => ({ ok: false, code, message: MESSAGES[code] });

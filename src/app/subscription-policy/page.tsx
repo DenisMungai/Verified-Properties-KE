@@ -39,10 +39,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <Bullets
         items={[
-          "Pay with M-Pesa (a prompt on your phone, or Paybill) or, where offered, by card through Paystack.",
+          "Pay with M-Pesa or a card on Paystack's payment page. We never see your card number or your M-Pesa PIN.",
           `Each payment covers ${BILLING_PERIOD_DAYS} days from the moment it is confirmed.`,
           `Plans renew manually: nothing is taken automatically. We remind you ${REMINDER_LEAD_DAYS} days and 1 day before a plan ends.`,
-          "Every payment is confirmed with Safaricom or Paystack before it counts. You get a receipt with the invoice number, plan, period and amount.",
+          "Every payment is confirmed with Paystack before it counts. You get a receipt with the invoice number, plan, period and amount.",
         ]}
       />
     ),
@@ -95,7 +95,7 @@ const SECTIONS: LegalSection[] = [
         items={[
           "A payment that doesn't match its invoice amount is held, not applied. A billing admin checks it and applies, credits or refunds it.",
           "A repeated payment confirmation is never counted twice.",
-          "If you paid by Paybill and your plan didn't update, the billing team matches the payment from the M-Pesa statement.",
+          "If money left your account and your plan didn't update, our own checks confirm the payment within minutes. If it still hasn't, contact our billing team with the invoice number and a billing admin matches it.",
           "Every refund, credit and manual activation is recorded with who made it and why.",
         ]}
       />
@@ -112,7 +112,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           To ask for a refund or dispute a charge, use the <TextLink href={DATA_REQUEST_PATH}>request form</TextLink> and choose
-          &ldquo;Billing or refund question&rdquo;. Include the invoice number or M-Pesa receipt. A billing admin replies within{" "}
+          &ldquo;Billing or refund question&rdquo;. Include the invoice number or the payment reference. A billing admin replies within{" "}
           {BILLING_RESPONSE_WORKING_DAYS} working days.<AlsoContact />
         </p>
       </>

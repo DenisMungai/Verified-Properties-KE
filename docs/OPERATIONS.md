@@ -652,6 +652,9 @@ The body carries the counts when it fails, and the server log has the same line:
 5. The check clears itself once the confirmations that tripped it age past 2 hours, so confirm the
    fix with a real payment rather than by waiting for green.
 
+**At go-live**, clear the sandbox billing rows before the first real payment, so this check and
+`reconciliation` only ever judge real transactions.
+
 ### New Sentry issue
 
 1. Open the issue: route, release, how many users, first and last seen.
@@ -748,8 +751,9 @@ copy and renames the branches, so the live site runs on the backup. In the Neon 
    should come from that branch, to the new branch's values. Redeploy **from Git** (Vercel's
    "Redeploy" keeps the old env values).
 5. Resume the QStash schedules. Payments made between the restore point and now exist at
-   Safaricom but not in the database: run `reconciliation`, then check M-Pesa statements for
-   receipts with no `payments` row and record them in admin billing.
+   **Paystack** but not in the database: run `reconciliation`, then compare the Paystack
+   dashboard's transactions for the gap against the `payments` rows and record what is missing in
+   admin billing. For a row predating 2026-12-24 the receipt is on the M-Pesa statement instead.
 6. Write the incident note.
 
 **Protected branches** would block accidental deletes and resets, but the free plan allows none
@@ -801,10 +805,9 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 
 - **Email delivery.** Resend has no domain for this site yet. Once it does, add Resend's bounce and
   complaint webhooks or alerts.
-- **Payment webhooks.** The `payment_callbacks` check was removed with Daraja (see "Payment
-  webhooks" above): abandoned Paystack checkouts make "no webhook" normal, so the old thresholds
-  would have fired falsely. A Paystack-appropriate stall check still has to be designed. At go-live
-  also clear the sandbox billing rows.
+- **Payment webhooks.** Monitored since 2026-12-25: the `payment_webhooks` ops check catches both
+  a stalled webhook path and a refused webhook (sections 1 and 2). What is still unmonitored is
+  Paystack's own settlement and payout failures, which show only in their dashboard.
 - **Performance.** Sentry tracing is off. Use Vercel Analytics / Speed Insights if needed.
 - **Paging.** Alerts are email only.
 
@@ -816,7 +819,9 @@ against production. Results and findings are in `docs/QUALITY_REPORT.md`.
 **Where it runs.** On the Neon `e2e` branch (`br-ancient-recipe-b99mstln`, endpoint
 `ep-super-base-b9lh695m`), a child of `dev`. The suite starts its own `next dev` on
 `http://localhost:3100`. It builds into `.next-e2e/`, so your own `npm run dev` on :3000 can keep
-running. That server uses the e2e branch, the M-Pesa simulator, local-disk storage, in-memory rate
+running. That server uses the e2e branch, **no Paystack key** — hosted checkout is off, so the
+suite settles its open invoice the way an off-platform payment is settled: a billing admin records
+it — local-disk storage, in-memory rate
 limits and emails printed to `server.log` in the suite's temp folder
 (`%TEMP%\verifiedpropertieske-e2e`, kept outside the project so the dev server doesn't reload on
 every log line). Every helper that writes to a database refuses

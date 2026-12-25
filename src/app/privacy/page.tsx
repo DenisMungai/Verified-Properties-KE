@@ -52,13 +52,13 @@ const SECTIONS: LegalSection[] = [
           },
           {
             title: "Payments",
-            body: "The M-Pesa phone number you pay from, amounts, receipts and invoices. For cards, only the card brand and last 4 digits; Paystack holds the card itself.",
+            body: "Amounts, invoice numbers, receipts, the payment reference and which method you used. Paystack takes the payment on its own page, so the card number and the M-Pesa number you pay from never reach us; from a card we keep only the brand and last 4 digits. Payments made before 24 December 2026 also hold the M-Pesa phone number and receipt we collected then, kept with the payment records.",
           },
           { title: "Messages and inquiries", body: "What you send through the site, the contact details you put in an inquiry, and any blocks and reports." },
           { title: "Activity", body: "Listings you save. Listing views are kept only as a count per listing per day, not who viewed." },
           {
             title: "Technical data",
-            body: "To stop abuse we count requests per account and per IP address; the key is a one-way hash and expires within a day. Payment callbacks record the sender's IP address.",
+            body: "To stop abuse we count requests per account and per IP address; the key is a one-way hash and expires within a day. Payment webhooks record the sender's IP address.",
           },
         ]}
       />
@@ -112,11 +112,11 @@ const SECTIONS: LegalSection[] = [
         <p>We use these service providers to run the site. They process data for us under their own security terms:</p>
         <Cards
           items={[
-            { title: "Vercel", body: "Hosts the website (servers in Frankfurt, Germany)." },
+            { title: "Cloudflare", body: "Hosts and serves the website from its global network." },
+            { title: "Vercel", body: "Hosts a standby copy of the website, kept ready in case the main one fails (servers in Frankfurt, Germany)." },
             { title: "Neon", body: "Database and file storage, including photos and verification documents (Frankfurt, Germany)." },
             { title: "Upstash", body: "Rate limiting and scheduled background jobs (European Union)." },
-            { title: "Safaricom (M-Pesa Daraja)", body: "Takes M-Pesa payments." },
-            { title: "Paystack", body: "Takes card payments, if you pay by card." },
+            { title: "Paystack", body: "Takes payments and shows the payment page, where you pay by M-Pesa or card." },
             { title: "Resend", body: "Sends our emails, once email delivery is set up." },
             { title: "Africa's Talking", body: "Sends SMS reminders, once SMS is set up." },
           ]}
@@ -130,9 +130,10 @@ const SECTIONS: LegalSection[] = [
     title: "Data stored outside Kenya",
     body: (
       <p>
-        Our database, files and website run in the European Union (Frankfurt, Germany), which has strong data protection
-        law (the GDPR). Our providers there protect data under their own security and data processing terms. Data travels
-        there encrypted, and access is limited to the people and services that run the site.
+        Our database and files are in the European Union (Frankfurt, Germany), which has strong data protection law (the
+        GDPR). The website itself is served from Cloudflare&apos;s global network, so pages reach you from a server near you
+        while the data behind them stays in Frankfurt. Our providers protect data under their own security and data
+        processing terms. Data travels encrypted, and access is limited to the people and services that run the site.
       </p>
     ),
   },
