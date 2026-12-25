@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const ping = vi.fn<() => Promise<void>>();
 const jobs = vi.fn();
+const webhooks = vi.fn();
 let opsToken: string | undefined = "t".repeat(32);
 
 vi.mock("next/server", () => ({ connection: async () => undefined }));
@@ -10,6 +11,7 @@ vi.mock("@/db", () => ({ getDb: () => ({}) }));
 vi.mock("@/db/queries/ops-health", () => ({
   pingDatabase: () => ping(),
   readJobHealth: () => jobs(),
+  readWebhookStats: () => webhooks(),
 }));
 vi.mock("@/lib/env", () => ({ getServerEnv: () => ({ OPS_HEALTH_TOKEN: opsToken }) }));
 
@@ -34,7 +36,10 @@ describe("GET /api/health", () => {
 describe("GET /api/health/ops/[token]", () => {
   beforeEach(() => {
     opsToken = "t".repeat(32);
+    jobs.mockReset();
     jobs.mockResolvedValue(new Map());
+    webhooks.mockReset();
+    webhooks.mockResolvedValue({ confirmed: 0, missing: 0, rejected: 0 });
   });
 
   it("404s with no body for a wrong or missing token, or when no token is configured", async () => {
@@ -52,7 +57,18 @@ describe("GET /api/health/ops/[token]", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       status: "ok",
-      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok" },
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok" },
+    });
+  });
+
+  it("returns 503 with the counts when Paystack's webhooks have stalled", async () => {
+    webhooks.mockResolvedValue({ confirmed: 2, missing: 2, rejected: 0 });
+    const res = await call("t".repeat(32));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      status: "fail",
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "fail" },
+      webhooks: { confirmed: 2, missing: 2, rejected: 0 },
     });
   });
 

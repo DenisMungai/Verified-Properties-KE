@@ -517,7 +517,7 @@ queries, and the Free plan allows 100 CU-hours a month per project (about 400 ho
 Anything that queries Postgres every 5 minutes keeps it awake all month and uses the allowance up.
 So `/api/health` doesn't touch the database, and the polling jobs go through the Redis wake gate
 (`src/lib/jobs/wake.ts`). The ops monitor does read the database (that's how it checks jobs and
-callbacks); at a 5-minute interval it alone keeps the compute awake, so run it every 60 minutes
+webhooks); at a 5-minute interval it alone keeps the compute awake, so run it every 60 minutes
 unless you're on a paid Neon plan. "Free-tier ceilings" above has the current figures and the
 expected active hours a month.
 
@@ -528,6 +528,7 @@ expected active hours a month.
 | `database` | The reads fail or take longer than 8 s. Every other check then reads `ok`, because it is unknown. |
 | `jobs_overdue` | A job that has run before has no finished (`ok` or `skipped`) run in twice its interval. The body lists `overdueJobs`. |
 | `jobs_failing` | A job's latest run has status `failed`. The body lists `failingJobs`. |
+| `payment_webhooks` | Paystack confirmed money we got no webhook for, or a webhook was refused. The body adds `webhooks` with the three counts. See "Payment webhooks" below. |
 
 Job intervals for this check are `JOB_INTERVAL_MS` (`src/lib/jobs/schedules.ts`), which is **not**
 the cron for the two gated jobs: `notifications` and `payment-checks` fire every 15 and 30 minutes
@@ -591,23 +592,47 @@ Jobs are run by Upstash QStash schedules calling `POST /api/jobs/<job>`.
 5. `payment-checks` or `grace-expiry` failing affects billing: check flagged payments and lapsed
    subscriptions the same day.
 
-### Payment webhooks (no automated check)
+### Payment webhooks (`payment_webhooks` fails)
 
-**There is no `payment_callbacks` health check any more.** It measured STK pushes that got no
-callback, and it was removed with Daraja on 2026-12-24 rather than repointed, because the Paystack
-equivalent would cry wolf: a payer who abandons the hosted checkout produces no webhook at all, so
-"started without a webhook" is normal traffic, not an outage. **Designing a Paystack-appropriate
-stall check is outstanding work.** Until then, watch payments this way:
+**What the check measures.** Card payments that Paystack's Verify **confirmed as successful** in a
+window from 2 hours to 15 minutes ago, and how many of those have no `card_webhook` event. Money
+moved, so Paystack had something to tell us; if it never arrived, the webhook path is broken. It
+fails when **two or more** confirmations are in the window and **at least half of them, and at least
+two**, are missing a webhook — or when **a single webhook was refused** (see below). It replaced the
+Daraja `payment_callbacks` check on 2026-12-25 (`prompts/paystack-webhook-stall-check.md`).
 
-1. **Paystack status and logs:** the Paystack dashboard shows each transaction and every webhook
-   delivery attempt with its response code. Start there — it says whether Paystack sent anything.
-2. **Signature or IP rejections:** `payment_events` rows of type `callback_rejected` show the
-   reason (admin → Billing → payments, or a read-only query). A rejection means the webhook
-   arrived but was refused, which is a configuration fault, not a gateway outage.
+**What it cannot be.** An abandoned checkout never confirms, so a payer who closes Paystack's page
+cannot trip this — that is exactly what the old check got wrong by counting STK *pushes*. One
+confirmation on its own never trips it either: no traffic is not an outage. So a failure is real.
+
+**The monitor is hourly**, to keep Neon's compute asleep, so the alert can be up to an hour behind
+the fault; the 105-minute judging window is wide enough that at least one poll always sees it.
+
+The body carries the counts when it fails, and the server log has the same line:
+
+```json
+{ "status": "fail", "checks": { "payment_webhooks": "fail", "...": "ok" },
+  "webhooks": { "confirmed": 2, "missing": 2, "rejected": 0 } }
+```
+
+1. **`rejected` above zero is a configuration fault, not an outage.** The IP allowlist is applied
+   *after* the signature passes, so those were bodies Paystack genuinely signed and we refused.
+   Compare the allowlist in force with Paystack's published webhook IPs — that is
+   `PAYSTACK_WEBHOOK_ALLOWED_IPS` when it is set, otherwise the built-in `PAYSTACK_WEBHOOK_IPS`
+   that a live key falls back to (`src/lib/card/config.ts`). The `payment_events` rows of type
+   `callback_rejected` carry the refused IP and reason (admin → Billing → payments).
+2. **`missing` with `rejected` zero:** Paystack either sent nothing or we rejected the signature
+   (which records nothing and answers 401). Open the Paystack dashboard → the transaction → its
+   webhook delivery attempts and response codes. A 401 from us means the secret key and the
+   webhook no longer match — see `PAYSTACK_SECRET_KEY` in "Rotate a secret"; a delivery that was
+   never attempted is Paystack's side, and the webhook URL in their dashboard is the next thing to
+   check.
 3. **Nothing is lost while webhooks are down:** `payment-checks` re-runs Paystack's Verify for
    pending payments, the browser's return page polls it, and the nightly `reconciliation` job
-   follows up. Confirmation is late, not missed.
+   follows up. Confirmation is late, not missed — which is why this is urgent but not an emergency.
 4. Check `payment-checks` is running — it is what settles payments while webhooks are failing.
+5. The check clears itself once the confirmations that tripped it age past 2 hours, so confirm the
+   fix with a real payment rather than by waiting for green.
 
 ### New Sentry issue
 
