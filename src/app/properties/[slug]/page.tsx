@@ -101,7 +101,7 @@ async function SimilarListings({ listing }: { listing: PublicListingDetail }) {
     <CardRail headingId="similar-heading" heading="Similar listings">
       {toCardData(similar).map((card) => (
         <li key={card.id}>
-          <PropertyCard listing={card} save={saveProps(context, card.id)} sizes="320px" />
+          <PropertyCard listing={card} save={saveProps(context, card.id)} sizes="320px" splitOnMobile={false} />
         </li>
       ))}
     </CardRail>
