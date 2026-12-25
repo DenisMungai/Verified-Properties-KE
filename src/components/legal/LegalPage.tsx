@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { BRAND } from "@/lib/brand";
 import { formatNairobiDate } from "@/lib/format";
 import { DATA_REQUEST_PATH, LEGAL, LEGAL_LAST_UPDATED } from "@/lib/legal";
 
@@ -143,8 +144,12 @@ export function AlsoContact() {
 /** "VerifiedPropertiesKE" or "VerifiedPropertiesKE, run by <operator>". */
 export function OperatorLine() {
   return LEGAL.operatorName ? (
-    <>VerifiedPropertiesKE is run by {LEGAL.operatorName}</>
+    <>
+      {BRAND.name} is run by {LEGAL.operatorName}
+    </>
   ) : (
-    <>VerifiedPropertiesKE is the website at verifiedpropertieske.vercel.app</>
+    <>
+      {BRAND.name} is the website at {BRAND.site}
+    </>
   );
 }
