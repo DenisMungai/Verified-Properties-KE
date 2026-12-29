@@ -289,16 +289,18 @@ billing tables arrive in a new Phase 1 migration.
 
 ## 7. Roadmap at a glance
 
-Launch is about 9 to 12 weeks away, up from 7 to 10 in v1.1, because billing is now built from
-Phase 1.
+Phases 0 to 2 are complete, Phase 3 was skipped, and Phase 4's build and test work is done. What
+stands between the platform and launch is the go-live work in the launch checklist (section 15):
+live payments, an email sender, and the accountant and legal reviews. The original estimate was 9
+to 12 weeks.
 
 | Phase | Scope | Estimate | Status |
 |---|---|---|---|
 | Phase 0 · Foundation | Design tokens, UI kit, schema and migrations | 3 to 4 days | Complete (rebuilt here as S0) |
-| Phase 1 · Marketplace MVP with listing plans | Auth, paid listing subscriptions, listings, photos, search, inquiries | 3 to 4 weeks | Next |
-| Phase 2 · Paid verification and messaging | Verification add-on, priority ranking, featured slots, chat, alerts | 2 to 2.5 weeks | Planned |
-| Phase 3 · Location experience | Maps provider test, PostGIS, List and Map search, location privacy | 1.5 to 2 weeks | Planned |
-| Phase 4 · Hardening and launch | Security tests, payments go-live, accessibility, compliance | 1.5 to 2 weeks | Planned |
+| Phase 1 · Marketplace MVP with listing plans | Auth, paid listing subscriptions, listings, photos, search, inquiries | 3 to 4 weeks | Complete (exit run 2026-11-05, `docs/PHASE1_REPORT.md`) |
+| Phase 2 · Paid verification and messaging | Verification add-on, priority ranking, featured slots, chat, alerts | 2 to 2.5 weeks | Complete (exit run 2026-11-09, `docs/PHASE2_REPORT.md`) |
+| Phase 3 · Location experience | Maps provider test, PostGIS, List and Map search, location privacy | 1.5 to 2 weeks | Skipped by owner decision (2026-11-10); only the provider test ran |
+| Phase 4 · Hardening and launch | Security tests, payments go-live, accessibility, compliance | 1.5 to 2 weeks | In progress: tests, monitoring and legal pages done; go-live open (section 15) |
 | Phase 5 · Growth features | Auto-renewal, annual plans, boosts, WhatsApp, reviews, saved searches | After launch | Optional |
 
 Each phase ends with a review against its exit criteria before the next one starts. Work is
@@ -321,11 +323,13 @@ Delivered:
 - Lazy-validated environment config, KES formatting, Kenyan phone normalization, 18 passing unit
   tests.
 
-Still to confirm:
+Still to confirm (both done):
 
-- [ ] Run the migrations against a real Neon branch (npm run db:migrate) and fix anything that
-  surfaces.
-- [ ] Set up ESLint, Playwright and CI (scheduled for early Phase 1).
+- [x] Run the migrations against a real Neon branch (npm run db:migrate) and fix anything that
+  surfaces. Applied to `dev` and, since 2026-11-06, to the production branch.
+- [x] Set up ESLint, Playwright and CI (scheduled for early Phase 1). `eslint.config.mjs`,
+  `playwright.config.ts` with the `e2e/` suite, and `.github/workflows/ci.yml` (typecheck, lint,
+  migrations on a fresh Postgres, tests and build on every push to `main` and every pull request).
 
 ## 9. Phase 1: Marketplace MVP with listing subscriptions
 
@@ -607,70 +611,112 @@ These rules apply in every phase. v2.0 adds rules for payments and paid ranking.
 
 ## 15. Launch checklist
 
-Every box is ticked before public launch.
+Every box is ticked before public launch. Ticks were checked on 2026-12-29 against the tests and
+reports named on each line (`docs/SECURITY_TESTS.md`, `docs/QUALITY_REPORT.md`,
+`docs/PHASE1_REPORT.md`, `docs/PHASE2_REPORT.md`, `docs/OPERATIONS.md`). A tick means built and
+proven by a test or a recorded run. Most of that proof came from dev and the old Vercel host, so the
+Cloudflare Worker, live since 2026-12-24, has been smoke-tested only. Production's database has been
+suspended since 2026-12-21 (Neon allowance, resets 2027-01-01), so nothing that needs it has been
+re-checked on the live site yet.
 
 **Data and listings**
 
-- [ ] Migrations, including billing, applied and reviewed on Neon
-- [ ] Public queries return only published listings; paused listings hidden
-- [ ] Server-side validation on all property forms
-- [ ] Image constraints and cleanup working
-- [ ] Search, sort, filters, pagination and empty states tested
+- [x] Migrations, including billing, applied and reviewed on Neon — production branch since
+  2026-11-06; CI applies every migration to a fresh Postgres on each push
+- [x] Public queries return only published listings; paused listings hidden — security matrix
+  rule 1; e2e flow 7 (paused listing gone from search, URL not found)
+- [x] Server-side validation on all property forms — Zod on every action; e2e flow 8 (`forms.spec`)
+- [x] Image constraints and cleanup working — upload trust boundary and 24-hour orphan sweep
+  (`OPERATIONS.md`, 2026-12-23). Still to do: one real photo upload on the Worker after the reset
+- [x] Search, sort, filters, pagination and empty states tested — e2e flow 1 and the no-results
+  page in the accessibility run
 
 **Billing and payments**
 
-- [ ] Paystack live secret key set on the host and a real test payment confirmed end to end
-- [ ] Webhook URL registered in Paystack's dashboard and reaching us
-- [ ] Webhooks checked against the signature over the raw bytes and the published IP allowlist
-- [ ] Every webhook confirmed with Verify before it is acted on, and repeat webhooks idempotent
-- [ ] Plan limits enforced on the server
-- [ ] Grace, pause and restore working for listing plans
-- [ ] Renewal reminders sent by email (and SMS if adopted)
-- [ ] Nightly reconciliation running and checked
-- [ ] Refund, credit and dispute process documented
+- [ ] Paystack live secret key set on the host and a real test payment confirmed end to end —
+  the KES 1 payment and refund (section 12) are not done
+- [ ] Webhook URL registered in Paystack's dashboard and reaching us — no real delivery recorded yet
+- [x] Webhooks checked against the signature over the raw bytes and the published IP allowlist —
+  `card.test` (HMAC-SHA512 of the raw body; Paystack's IPs enforced with a live key);
+  `billing-ui.integration` "refuses an unsigned webhook…". Still to do: confirm against a real
+  delivery
+- [x] Every webhook confirmed with Verify before it is acted on, and repeat webhooks idempotent —
+  `billing-ui.integration` "confirms a card payment only after Verify agrees, once", amount and
+  currency mismatch flagged
+- [x] Plan limits enforced on the server — security matrix rule 5
+- [x] Grace, pause and restore working for listing plans — e2e flow 7; `listings.integration`
+  "un-pauses with a paid-up plan and refuses during grace"
+- [ ] Renewal reminders sent by email (and SMS if adopted) — the job runs, but no mail is sent:
+  the Resend sending domain was skipped on 2026-12-24
+- [ ] Nightly reconciliation running and checked — the job runs; its first report has not been
+  checked against Paystack's settlement report
+- [ ] Refund, credit and dispute process documented — the admin actions and audit log exist, and
+  the rejected-review credit passed the Phase 2 exit; the written process for billing admins does
+  not
 - [ ] eTIMS and VAT treatment confirmed with an accountant
 
 **Verification and ranking**
 
-- [ ] Payment starts a review and never grants the badge directly
-- [ ] Private document storage access-controlled
-- [ ] Admin-only review and audit trail
-- [ ] Badge derives from review status plus both active subscriptions
-- [ ] Verified listers rank first, with rotation and per-lister caps
-- [ ] Paid ranking disclosed in search and on the help page
-- [ ] Retention and expiry rules defined
+- [x] Payment starts a review and never grants the badge directly — security matrix rules 4c and
+  4e; `PHASE2_REPORT.md` F2
+- [x] Private document storage access-controlled — Phase 2 exit: the direct bucket fetch got 403,
+  and 35 of 35 live probes were refused
+- [x] Admin-only review and audit trail — security matrix rules 2c and 4b; document views audited
+- [x] Badge derives from review status plus both active subscriptions — derived in SQL;
+  `billing.integration` badge tests
+- [x] Verified listers rank first, with rotation and per-lister caps — e2e flow 5;
+  `public-listings.integration` "puts verified listers first…"
+- [x] Paid ranking disclosed in search and on the help page — verified strip and featured
+  disclosure in search and home; `/how-it-works`; terms
+- [x] Retention and expiry rules defined — `src/lib/verification/retention.ts`, enforced by the
+  `verification-lifecycle` job and stated on `/privacy`
 
 **Authentication**
 
-- [ ] Email verification and password reset configured
-- [ ] Roles cannot be self-assigned
-- [ ] Authorization tests passing
-- [ ] Rate limits configured, including payment starts
+- [ ] Email verification and password reset configured — built, but neither email can be sent
+  until a Resend sending domain exists (skipped 2026-12-24). Sign-in no longer requires a verified
+  email (2026-11-15)
+- [x] Roles cannot be self-assigned — security matrix rule 4a
+- [x] Authorization tests passing — `SECURITY_TESTS.md`; the route-guard scan and the 79-check
+  security sweep
+- [x] Rate limits configured, including payment starts — security matrix rule 8; the Paystack
+  start applies `paymentStartPerUser`
 
 **Maps**
 
-Not applicable at launch: Phase 3 was skipped (section 11). Only the first item is partly done.
+Not applicable at launch: Phase 3 was skipped (section 11), apart from Google Maps links. Only the
+location-privacy rule applies.
 
-- [ ] Provider chosen by test; keys restricted by origin and API
-- [ ] List/Map switch preserves state
-- [ ] Autocomplete debounced and rate limited
-- [ ] Approximate-location policy enforced
-- [ ] Map outage fallback tested
+- [ ] Provider chosen by test; keys restricted by origin and API — tested
+  (`PHASE3_PROVIDER_TEST.md`), not adopted
+- [ ] List/Map switch preserves state — not built
+- [ ] Autocomplete debounced and rate limited — not built
+- [x] Approximate-location policy enforced — `public-exposure.integration`: exact coordinates
+  never leave a public read
+- [ ] Map outage fallback tested — not built
 
 **Messaging**
 
-- [ ] Participant-only access tested
-- [ ] Abuse reporting and rate limits work
-- [ ] Retries idempotent and delivery recorded
+- [x] Participant-only access tested — security matrix rule 3a
+- [x] Abuse reporting and rate limits work — Phase 2 exit (report and block);
+  `messaging.integration` "refuses a double send within a minute…"
+- [x] Retries idempotent and delivery recorded — `claimed-send.test`; `notification_deliveries`
+  recorded in the Phase 2 exit. No email goes out until the Resend domain exists
 
 **Operations**
 
-- [ ] .env.example committed without secrets
-- [ ] Production secrets set in hosting
-- [ ] Backup and restore rehearsed
-- [ ] Monitoring and alerts live, including payment-webhook alerts
-- [ ] Privacy notice, terms, subscription and refund policy, moderation process published
-- [ ] Mobile, accessibility and security checks complete
+- [x] .env.example committed without secrets — placeholders only
+- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover; the live Paystack
+  key and a working Resend sender are still missing
+- [x] Backup and restore rehearsed — 2026-11-11 (`OPERATIONS.md` §4; incident note on the
+  accidental finalize)
+- [x] Monitoring and alerts live, including payment-webhook alerts — `OPERATIONS.md` §1;
+  `payment_webhooks` check since 2026-12-25. Email delivery is not monitored (§7)
+- [x] Privacy notice, terms, subscription and refund policy, moderation process published — S20
+  pages, on the apex since 2026-12-25. Still to do: legal review against the Kenya Data Protection
+  Act (section 12)
+- [x] Mobile, accessibility and security checks complete — `QUALITY_REPORT.md` and
+  `SECURITY_TESTS.md`. The mobile LCP miss on search (P4) was accepted by the owner on 2026-11-12
 
 ## 16. Defaults and open decisions
 
