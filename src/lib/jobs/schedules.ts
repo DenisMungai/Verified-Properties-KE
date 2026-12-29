@@ -14,8 +14,9 @@ import { WAKE_FLOOR_MIN } from "./wake";
  * **Alignment matters as much as frequency.** Neon suspends the compute after 5 clear minutes, so
  * what costs CU-hours is the number of separate wake *windows*, not the number of ticks. Every job
  * that opens a connection is therefore pinned to the top of the hour (:00 and :02) or to :30, and
- * the gated pair ticks only at :00/:30 so their hourly floor runs (`WAKE_FLOOR_MIN`) land inside
- * those windows instead of drifting onto :15 or :45. Jobs that must keep their order are spaced 2
+ * the gated pair ticks only at :00/:30. Their hourly floor run (`WAKE_FLOOR_MIN`) is pinned to the
+ * :00 tick, the first of its clock slot (`floorDue` in `wake.ts`), so it shares the top-of-hour
+ * window and only real work wakes the compute at :30. Jobs that must keep their order are spaced 2
  * minutes, not 5: far enough apart to stay sequential, close enough to share one window. Adding a
  * job on some other minute adds a window and costs roughly 3 CU-hours a month, so put new work on
  * an existing minute unless it genuinely cannot wait.

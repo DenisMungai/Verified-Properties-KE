@@ -262,17 +262,22 @@ widened crons just bought. Both halves of the Neon fix are therefore in place be
 What is left is to prove them: watch `get_project_consumption` over the first full month on
 Cloudflare rather than trusting the estimate.
 
-**Expected active hours.** Count the scheduled runs that actually open a connection: `grace-expiry`
-and `plan-changes` 24 each, the two gated jobs about 24 each from the `WAKE_FLOOR_MIN` floor alone,
-and 5 daily jobs — roughly 100 wakes a day. Neon keeps the compute up for its 5-minute idle timeout
-after the last query, and these cluster: a gated floor run lands on the :00/:15/:30/:45 grid and the
-two hourly jobs at :05 and :10, so a typical hour is one window of about 15 minutes rather than
-three separate ones. That is **roughly 6 hours a day, about 180 active hours a month against the
-400 the allowance buys**, before any user traffic. User traffic wakes the compute too, so watch
-`get_project_consumption` for the first full month rather than trusting this figure. If it runs hot,
-the next lever is moving `grace-expiry` and `plan-changes` onto the same minute as the gated floor
-grid so every hour has one window instead of two — not shortening the idle timeout, which only makes
-each wake more expensive.
+**Expected active hours** (schedule of 2026-12-25, floor pinned to :00 by prompt
+`wake-gate-hour-slot`). What costs CU-hours is the number of separate wake windows: Neon keeps the
+compute up for its 5-minute idle timeout after the last query, so each window is about 5.5 minutes
+however small the work. Every hour has one window at :00, about 7–8 minutes long because
+`plan-changes` runs at :02. `grace-expiry`, both gated jobs' hourly floor runs and the five daily
+jobs all fall inside it: about **3 hours a day**. The UptimeRobot ops check (every 60 minutes, at a
+minute UptimeRobot picks) is usually a window of its own: about **2.2 hours a day**. Background is
+therefore **about 5.2 hours a day, ~160 active hours or ~40 CU-hours a month, against the 400 hours
+(13 a day) the allowance buys**. Everything else comes out of the remainder: visitors on pages that
+read the database, real messages and payments (which wake the gated jobs at :30), and local
+`npm run dev` and test runs, because the `dev` and `test` branches share the project's allowance.
+Aim to keep the total under about 10 hours a day. The Free plan has no hourly or daily usage API
+(`get_project_consumption` answers 403), so read the period totals instead: Neon console →
+project → Usage, or `active_time_seconds` and `compute_time_seconds` from `describe_project`,
+divided by the days elapsed. Don't shorten the idle timeout to cut usage: it only makes each wake
+more expensive.
 
 Neither widened interval delays a business rule past its stated window. A message alert is due 5
 minutes (`ALERT_DELAY_MIN`) after the message and the gate is armed when it is sent, so the first

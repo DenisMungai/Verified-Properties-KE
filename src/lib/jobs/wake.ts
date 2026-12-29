@@ -20,8 +20,14 @@ import type { JobName } from "./types";
  * Two rules keep this safe:
  * - Redis unconfigured, unreachable or inconclusive means **run** — an outage costs CU-hours, it
  *   never drops a notification.
- * - A floor run every `WAKE_FLOOR_MIN` minutes ignores the marker entirely, so a marker lost to
- *   eviction or a producer nobody hooked up makes work late by at most an hour, never lost.
+ * - A floor run once per `WAKE_FLOOR_MIN` clock slot, pinned to the slot's first tick, ignores the
+ *   marker entirely, so a marker lost to eviction or a producer nobody hooked up makes work late by
+ *   at most an hour, never lost.
+ *
+ * The floor is a clock slot, not "60 minutes since the last run" (prompt `wake-gate-hour-slot`).
+ * QStash delivers a few seconds after the cron minute, by a varying amount, so an elapsed-time
+ * check refused about half the :00 ticks by a second and pushed the floor run onto :30: a second
+ * Neon wake window in that hour, when :00 is already one.
  */
 
 export const GATED_JOBS = ["notifications", "payment-checks"] as const satisfies readonly JobName[];
@@ -34,6 +40,30 @@ export function isGatedJob(name: JobName): name is GatedJob {
 
 /** A gated job runs at least this often even with no marker (decision 5). */
 export const WAKE_FLOOR_MIN = 60;
+
+/**
+ * How far either side of a slot boundary a tick or a recorded run may land and still count for
+ * that slot: covers QStash delivery jitter and retries, and stays under half the 30-minute tick
+ * spacing so a :30 tick can never pass for the next slot's :00.
+ */
+export const FLOOR_SLACK_MIN = 5;
+
+if (FLOOR_SLACK_MIN <= 0 || FLOOR_SLACK_MIN * 2 >= WAKE_FLOOR_MIN) {
+  throw new Error("FLOOR_SLACK_MIN must be positive and under half of WAKE_FLOOR_MIN");
+}
+
+/**
+ * Whether the floor owes a gated job a run: it has not run since its current slot began. Slots are
+ * `WAKE_FLOOR_MIN` long and aligned to the epoch (UTC clock hours for 60), with `FLOOR_SLACK_MIN`
+ * either side of the boundary so a tick a few seconds early or late lands in the right slot.
+ */
+export function floorDue(ranAt: number | null, now: number): boolean {
+  if (ranAt === null) return true;
+  const slot = WAKE_FLOOR_MIN * MINUTE_MS;
+  const slack = FLOOR_SLACK_MIN * MINUTE_MS;
+  const slotStart = Math.floor((now + slack) / slot) * slot;
+  return ranAt < slotStart - slack;
+}
 
 /** Nothing in Redis outlives this, so a stale marker can't pin the gate open forever. */
 const KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -108,7 +138,7 @@ function createUpstashWakeGate(redis: Redis): WakeGate {
 
       const dueAt = millis(due);
       const ranAt = millis(ran);
-      const floorPassed = ranAt === null || now.getTime() - ranAt >= WAKE_FLOOR_MIN * MINUTE_MS;
+      const floorPassed = floorDue(ranAt, now.getTime());
       const workDue = dueAt !== null && dueAt <= now.getTime();
       if (!floorPassed && !workDue) return { run: false, marker: due };
 
@@ -145,7 +175,7 @@ export function createMemoryWakeGate(): WakeGate {
       const dueAt = due.get(job);
       const ranAt = ran.get(job);
       const marker = dueAt === undefined ? null : String(dueAt);
-      const floorPassed = ranAt === undefined || now.getTime() - ranAt >= WAKE_FLOOR_MIN * MINUTE_MS;
+      const floorPassed = floorDue(ranAt ?? null, now.getTime());
       const workDue = dueAt !== undefined && dueAt <= now.getTime();
       if (!floorPassed && !workDue) return { run: false, marker };
       ran.set(job, now.getTime());
