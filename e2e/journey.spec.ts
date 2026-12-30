@@ -11,7 +11,7 @@ import { one, sql } from "./support/db";
 import { expect, test, withFakeIp } from "./support/fixtures";
 import { ADMIN_STATE } from "./support/paths";
 import { makeListingPhotos } from "./support/photos";
-import { runJob } from "./support/scripts";
+import { openInvoice, runJob } from "./support/scripts";
 import { cards, main, results } from "./support/ui";
 
 // Each step does real work over the Kenya-Frankfurt link (sign-ups, uploads, payments).
@@ -48,35 +48,41 @@ async function adminPage(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
-/**
- * Pays the checkout page's selected plan. Paying itself now happens on Paystack's hosted page,
- * which a test cannot drive, so the invoice the checkout opens is settled the way an off-platform
- * payment is: a billing admin records it. That exercises the same confirmation code —
- * `confirmPayment`, one transaction, listings and badge restored — as a gateway callback does.
- */
-async function payOpenInvoice(page: Page, browser: Browser, userEmail: string): Promise<void> {
-  const started = new Date();
-  await main(page).locator("form").getByRole("button", { name: /^Pay KSh / }).click();
+const RECEIPT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-  const invoice = await one<{ invoice_number: string; amount_kes: number }>(
-    `select i.invoice_number, i.amount_kes
-       from invoices i
-       join subscriptions s on s.id = i.subscription_id
-       join users u on u.id = s.owner_user_id
-      where u.email = $1 and i.created_at >= $2
-      order by i.created_at desc limit 1`,
-    [userEmail, new Date(started.getTime() - 60_000)],
-  );
+/**
+ * A fresh receipt per payment: "E2E" plus 7 random characters, matching the admin form's rule (10
+ * of A-Z and 0-9). Receipts are unique, and a run records two payments, so a per-run tag repeats.
+ */
+function e2eReceipt(): string {
+  const tail = Array.from({ length: 7 }, () => RECEIPT_CHARS[Math.floor(Math.random() * RECEIPT_CHARS.length)]);
+  return `E2E${tail.join("")}`;
+}
+
+/**
+ * Pays for a plan from its checkout page (prompt `e2e-journey-open-invoice`). The e2e server has no
+ * Paystack key, so checkout says payments aren't set up and shows no Pay button; the invoice is
+ * opened with the same code that button runs before it calls Paystack, then settled the way an
+ * off-platform payment is: a billing admin records it. That exercises the same confirmation code
+ * (`confirmPayment`, one transaction, listings and badge restored) as a gateway callback does.
+ */
+async function payOpenInvoice(page: Page, browser: Browser, userEmail: string, planCode: string): Promise<void> {
+  // If the e2e server ever gets a payment gateway, this fails: drive the real button instead.
+  await expect(main(page).getByText("Payments are not set up yet. Please try again later.")).toBeVisible();
+  const invoice = openInvoice(userEmail, planCode);
 
   const admin = await adminPage(browser);
   try {
     await gotoReady(admin, "/admin/billing/record");
     const form = main(admin).locator("form");
-    await form.getByRole("textbox", { name: "Invoice number" }).fill(invoice.invoice_number);
-    await form.getByRole("textbox", { name: "M-Pesa receipt" }).fill(`E2E${uniqueTag().slice(0, 7).toUpperCase()}`);
-    await form.getByRole("textbox", { name: "Amount paid (KES)" }).fill(String(invoice.amount_kes));
+    await form.getByRole("textbox", { name: "Invoice number" }).fill(invoice.invoiceNumber);
+    await form.getByRole("textbox", { name: "M-Pesa receipt" }).fill(e2eReceipt());
+    await form.getByRole("textbox", { name: "Amount paid (KES)" }).fill(String(invoice.amountKes));
+    // Required since admin billing actions are audited: what was checked and why.
+    await form.getByRole("textbox", { name: "Reason" }).fill("E2E journey: off-platform payment matched to the open invoice.");
     await form.getByRole("button", { name: "Record and activate" }).click();
-    await expect(main(admin).getByText(invoice.invoice_number)).toBeVisible({ timeout: 60_000 });
+    // The first record compiles the action and the payment page in dev: 80s seen on 2026-12-30.
+    await expect(main(admin).getByText(invoice.invoiceNumber)).toBeVisible({ timeout: 150_000 });
   } finally {
     await admin.close();
   }
@@ -138,11 +144,11 @@ test("3. an agent signs up, pays for Starter, creates a listing and submits it",
   await completeOnboarding(page, { type: "agent", displayName: agent.name, phone: PHONE });
   await expect(page).toHaveURL(/\/account(\?|$)/);
 
-  // Pricing -> Starter -> M-Pesa (simulated) -> active plan.
+  // Pricing -> Starter checkout -> invoice recorded by a billing admin -> active plan.
   await gotoReady(page, "/pricing");
   await main(page).getByRole("link", { name: "Choose Starter" }).click();
   await expect(page).toHaveURL(/\/account\/billing\/checkout\?plan=starter/);
-  await payOpenInvoice(page, browser, agent.email);
+  await payOpenInvoice(page, browser, agent.email, "starter");
   const plan = await one<{ status: string }>(
     `select s.status::text as status from subscriptions s join users u on u.id = s.owner_user_id
       where u.email = $1 and s.kind = 'listing'`,
@@ -254,7 +260,7 @@ test("5. the agent pays for verification, is approved and ranks with the verifie
   await gotoReady(page, "/account/verification");
   await main(page).getByRole("link", { name: /verif/i }).filter({ hasText: /KSh|start|get|pay/i }).first().click();
   await expect(page).toHaveURL(/checkout\?plan=verification/);
-  await payOpenInvoice(page, browser, agent.email);
+  await payOpenInvoice(page, browser, agent.email, "verification");
   await gotoReady(page, "/account/verification");
   const inputs = main(page).locator('input[type="file"][aria-label^="Add a file for"]');
   const labels = await inputs.evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));

@@ -885,9 +885,11 @@ against production. Results and findings are in `docs/QUALITY_REPORT.md`.
 `br-dry-dust-bgyuodw7`, endpoint `ep-soft-hat-bg5wmcm3`; moved from the production project on
 2026-12-30), a child of `dev`. The suite starts its own `next dev` on
 `http://localhost:3100`. It builds into `.next-e2e/`, so your own `npm run dev` on :3000 can keep
-running. That server uses the e2e branch, **no Paystack key** — hosted checkout is off, so the
-suite settles its open invoice the way an off-platform payment is settled: a billing admin records
-it — local-disk storage, in-memory rate
+running. That server uses the e2e branch, **no Paystack key** — hosted checkout is off, so
+checkout says "Payments are not set up yet" and shows no Pay button. The journey opens the invoice
+with `e2e/support/open-invoice.ts` (the button's own `resolvePurchase` + `preparePlanInvoice`,
+e2e database only) and settles it the way an off-platform payment is settled: a billing admin
+records it — local-disk storage, in-memory rate
 limits and emails printed to `server.log` in the suite's temp folder
 (`%TEMP%\verifiedpropertieske-e2e`, kept outside the project so the dev server doesn't reload on
 every log line). Every helper that writes to a database refuses

@@ -35,6 +35,19 @@ export function grantPlatformAdmin(email: string): ScriptResult {
   });
 }
 
+export interface OpenedInvoice {
+  invoiceNumber: string;
+  amountKes: number;
+}
+
+/** Opens the lister's invoice for a plan, as the checkout's Pay button would (`open-invoice.ts`). */
+export function openInvoice(email: string, planCode: string): OpenedInvoice {
+  const { output } = runNodeScript(`open-invoice ${planCode}`, [...TSX_SCRIPT, "e2e/support/open-invoice.ts", email, planCode]);
+  const line = output.split(/\r?\n/).find((l) => l.startsWith("{\"invoiceNumber\""));
+  if (!line) throw new Error(`[e2e] open-invoice printed no invoice:\n${output.slice(-2_000)}`);
+  return JSON.parse(line) as OpenedInvoice;
+}
+
 /** `npm run jobs:run -- <job>` with the real clock. */
 export function runJob(name: string): ScriptResult {
   return runNodeScript(`jobs:run ${name}`, [...TSX_SCRIPT, "scripts/jobs-run.ts", name]);
