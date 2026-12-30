@@ -20,7 +20,7 @@ export function AuthShell({
 }: {
   title: string;
   subtitle: string;
-  /** The page hides the site header (HIDDEN_HEADER_PATHS), so the shell fills the whole screen. */
+  /** The page hides the site header and footer (CHROME_HIDDEN_PATHS), so the shell fills the whole screen. */
   headerless?: boolean;
   children: ReactNode;
 }) {

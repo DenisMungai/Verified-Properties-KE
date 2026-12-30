@@ -43,7 +43,8 @@ async function FooterAccount() {
 /** Minimal footer with real links only (no dead links, plan §12). Keeps its dark palette. */
 export function SiteFooter() {
   return (
-    <footer className="mt-auto bg-ink text-white print:hidden">
+    // Hidden on the auth pages: the marker comes from HeaderOverlayFlag (CHROME_HIDDEN_PATHS).
+    <footer className="mt-auto bg-ink text-white print:hidden [body:has([data-site-chrome-hidden])_&]:hidden">
       <PageContainer className="grid gap-6 py-8 md:grid-cols-2 md:items-start">
         <div className="flex max-w-sm flex-col gap-1.5">
           <p className="text-title font-bold tracking-tight text-white">{BRAND.name}</p>

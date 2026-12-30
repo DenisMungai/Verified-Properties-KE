@@ -9,14 +9,20 @@ const CLEAR_SCROLL_LIMIT = 16;
 /** Pages whose photo runs up behind the header: only the home hero (auth pages use the solid header). */
 export const CLEAR_HEADER_PATHS: ReadonlySet<string> = new Set(["/"]);
 
-/** Pages shown without the site header at all (the owner's call, 2026-12-30). */
-export const HIDDEN_HEADER_PATHS: ReadonlySet<string> = new Set(["/sign-in", "/sign-up", "/forgot-password", "/reset-password"]);
+/** Pages shown without the site header and footer: the auth pages (the owner's call, 2026-12-30). */
+export const CHROME_HIDDEN_PATHS: ReadonlySet<string> = new Set([
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+]);
 
 /**
- * Renders a hidden marker inside the header for the state it should take. SiteHeader styles itself
- * with `has-[[data-header-hidden]]` (not shown) and `has-[[data-header-overlay]]` (clear over a
- * photo, at the top) variants, so the header stays a server component and those pages prerender in
- * the right state, with no flash. Elsewhere it renders nothing: solid.
+ * Renders a hidden marker inside the header for the state the page chrome should take.
+ * `data-site-chrome-hidden`: SiteHeader hides itself with `has-[…]` and SiteFooter with
+ * `[body:has(…)_&]`. `data-header-overlay`: the header is clear over a photo, at the top. Both are
+ * prerendered, so the header stays a server component and those pages arrive in the right state,
+ * with no flash. Elsewhere it renders nothing: solid header, footer shown.
  */
 export function HeaderOverlayFlag() {
   const pathname = usePathname();
@@ -31,7 +37,7 @@ export function HeaderOverlayFlag() {
     return () => window.removeEventListener("scroll", update);
   }, []);
 
-  if (HIDDEN_HEADER_PATHS.has(pathname)) return <span data-header-hidden hidden />;
+  if (CHROME_HIDDEN_PATHS.has(pathname)) return <span data-site-chrome-hidden hidden />;
   if (!CLEAR_HEADER_PATHS.has(pathname) || !atTop) return null;
   return <span data-header-overlay hidden />;
 }
