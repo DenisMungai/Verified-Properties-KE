@@ -29,7 +29,7 @@ async function ResetLoader({ searchParams }: { searchParams: SearchParams }) {
 
 export default function ResetPasswordPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <AuthShell title="Choose a new password" subtitle="Your other devices will be signed out.">
+    <AuthShell title="Choose a new password" subtitle="Your other devices will be signed out." headerless>
       <Suspense fallback={<FormSkeleton fields={2} />}>
         <ResetLoader searchParams={searchParams} />
       </Suspense>
