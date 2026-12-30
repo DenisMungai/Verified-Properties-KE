@@ -188,6 +188,12 @@ sentence.
    `npm run deploy:vinext`, run by hand, and **only after 2027-01-01**: until the Neon reset, the
    database is suspended and production can't be checked. Confirm the deploy by curling the apex:
    `curl -sI https://verifiedproperties.co.ke | grep -i x-vinext-build-id`.
+
+   > **Note, 2026-12-30.** This step no longer holds. Pushes to `main` now build and deploy the
+   > live Worker through Workers Builds (`docs/OPERATIONS.md`, "Deploys: Workers Builds"), so the
+   > "only after 2027-01-01" hold cannot be kept by not deploying. This change was already live
+   > by then: it was included in the manual `npm run deploy:vinext` deploys of 2026-12-30, made
+   > before the trigger was fixed.
 3. Wait at least 3 hours, then on the production branch run:
    ```sql
    select job, status, started_at

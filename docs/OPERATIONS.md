@@ -6,8 +6,9 @@ Live site: **`https://verifiedproperties.co.ke`**, served by the Cloudflare Work
 `verified-properties-ke` since **2026-12-24** (see "Cutover, 2026-12-24" below). The Vercel project
 `verified-properties-ke` (team `45-creatives`, region `fra1`) stays deployed and domain-free at
 `https://verifiedpropertieske.vercel.app` as the emergency rollback target, and a push to `main`
-still deploys to it. Database: Neon project `falling-sky-58396938`, branch `production`
-(`br-mute-star-b92vpkso`).
+still deploys to it. Since **2026-12-30** a push to `main` also builds and deploys the live Worker
+through Workers Builds (see "Deploys: Workers Builds" below). Database: Neon project
+`falling-sky-58396938`, branch `production` (`br-mute-star-b92vpkso`).
 
 ## Hosting: one Cloudflare origin
 
@@ -24,6 +25,42 @@ $0/month. Workers Paid ($5/mo) was offered and declined. The Cloudflare build is
 and the Worker now serves the apex. Until 2026-12-24 production answered from Vercel, because the
 Worker had no custom hostname and the zone (`6bbdbaee128c81b89448c7430e929ac9`) held 0 records of
 any type. The owner approved the binding on 2026-12-24 and it was done that day.
+
+### Deploys: Workers Builds (since 2026-12-30)
+
+**A push to `main` deploys production.** The Workers Builds trigger on the Worker builds every
+push to `main` of the `Verified-Properties-KE` repository (root `/`) and, if the build succeeds,
+deploys it to `verifiedproperties.co.ke`:
+
+- Build command: `npm run build:vinext`
+- Deploy command: `npx vinext-cloudflare deploy --skip-build`
+- Build variable: `NEXT_PUBLIC_SENTRY_DSN` (not secret). It is the only public setting inlined into
+  client code (see "Required provider updates before cutover", step 2). Server-side settings such
+  as `NEXT_PUBLIC_APP_URL` are read at runtime from the Worker's own variables, so the build does
+  not need them.
+
+**Why the docs used to say otherwise.** The trigger was created on 2026-12-20 for the OpenNext
+setup and kept running `npm install && npm run cf:build` and `npm run cf:deploy` after those
+scripts were removed on 2026-12-23. Every one of the 35 builds from 2026-12-22 to 2026-12-30
+failed with `Missing script: "cf:build"`, so every deploy in that window was made by hand with
+`npm run deploy:vinext`. The commands were corrected on 2026-12-30; the first build afterwards
+succeeded and reported `No updated asset files to upload`, meaning it produced the same client
+bundle as the manual deploy before it.
+
+**Watching a deploy.** Workers & Pages → `verified-properties-ke` → **Deployments**, and the
+**Builds** tab for the log. A version id and `Deploy complete` in the log are the proof the Worker
+changed; `curl -sI https://verifiedproperties.co.ke | grep -i x-vinext-build-id` confirms it from
+outside.
+
+**When a build fails**, the live version is untouched. Fix and push again, or deploy by hand with
+`npm run deploy:vinext`, which still works and needs `npx cf auth login` once on the machine.
+
+**Holding a change back.** Pushing to `main` ships it, so the only way to keep a change off
+production is to keep it off `main`: work on a branch and merge when it may go live.
+
+**Adding a public setting.** If a new `NEXT_PUBLIC_*` value is ever inlined into client code, add
+it as a build variable on the trigger as well as in `.env`. Otherwise automatic builds ship without
+it, while manual deploys from a machine with `.env` look fine.
 
 ### Cutover, 2026-12-24
 
@@ -770,8 +807,8 @@ version → roll back to it. The apex switches with it; the custom domain stays 
 previous deployment marked **Ready** → **⋯** → **Promote to Production**. The live site switches in
 seconds. The next push to `main` deploys normally again, so fix forward before pushing.
 
-**Through Git:** `git revert <bad commit>` on `main`, push, then redeploy the Worker (`cf deploy`)
-or wait for Vercel's **Ready**.
+**Through Git:** `git revert <bad commit>` on `main` and push. Workers Builds redeploys the Worker
+(and Vercel redeploys its copy). If the build fails, deploy by hand with `npm run deploy:vinext`.
 
 **Database migrations don't roll back with the code.** Every migration so far is additive, so the
 previous deployment runs against the newer schema. If a future migration is destructive, write its
