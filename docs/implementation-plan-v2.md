@@ -633,9 +633,14 @@ re-checked on the live site yet.
 
 **Billing and payments**
 
-- [ ] Paystack live secret key set on the host and a real test payment confirmed end to end —
-  the KES 1 payment and refund (section 12) are not done
-- [ ] Webhook URL registered in Paystack's dashboard and reaching us — no real delivery recorded yet
+- [ ] Paystack live secret key set on the host and a real test payment confirmed end to end — the
+  live key is on the Worker (2026-12-30: an unsigned `POST /api/payments/card/webhook` returns 401
+  on the apex and workers.dev; a test key in production would return 404). The KES 1 payment and
+  refund (section 12) are not done
+- [ ] Webhook URL registered in Paystack's dashboard and reaching us — not confirmed (the dashboard
+  was not checked) and no real delivery recorded yet. Payments still settle without it, through
+  the checkout return page and the `payment-checks` job, but later, and `payment_webhooks` alerts
+  once two confirmed payments arrive without a webhook
 - [x] Webhooks checked against the signature over the raw bytes and the published IP allowlist —
   `card.test` (HMAC-SHA512 of the raw body; Paystack's IPs enforced with a live key);
   `billing-ui.integration` "refuses an unsigned webhook…". Still to do: confirm against a real
@@ -706,8 +711,9 @@ location-privacy rule applies.
 **Operations**
 
 - [x] .env.example committed without secrets — placeholders only
-- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover; the live Paystack
-  key and a working Resend sender are still missing
+- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover, 27 by 2026-12-30,
+  including the live Paystack key (confirmed by the webhook probe above); a working Resend sender
+  is still missing
 - [x] Backup and restore rehearsed — 2026-11-11 (`OPERATIONS.md` §4; incident note on the
   accidental finalize)
 - [x] Monitoring and alerts live, including payment-webhook alerts — `OPERATIONS.md` §1;
