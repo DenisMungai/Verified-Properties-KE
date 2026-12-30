@@ -3,7 +3,6 @@ import Image from "next/image";
 import { Check } from "lucide-react";
 import livingRoomImage from "@/assets/images/auth-living-room.jpg";
 import { Logo } from "@/components/layout/Logo";
-import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 
 const POINTS = ["Clear listings", "Reviewed listers", "Better decisions"] as const;
@@ -44,14 +43,12 @@ export function AuthShell({
         {/* Dark at the top and bottom behind the white text, lighter in the middle so the room shows. */}
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-ink/85 via-ink/35 to-ink/85" />
         <div className="flex w-full max-w-[34rem] flex-col justify-between gap-8">
-          <div className="flex flex-col gap-8">
-            <p className="text-title font-bold text-white">{BRAND.name}</p>
-            <div className="flex flex-col gap-4">
-              <p className="max-w-sm text-display-sm text-white">Your next chapter starts with a place.</p>
-              <p className="max-w-md text-body text-white/90">
-                Save homes you love, manage enquiries and connect with reviewed property professionals.
-              </p>
-            </div>
+          {/* No brand name here: the logo link above the form carries it. */}
+          <div className="flex flex-col gap-4">
+            <p className="max-w-sm text-display-sm text-white">Your next chapter starts with a place.</p>
+            <p className="max-w-md text-body text-white/90">
+              Save homes you love, manage enquiries and connect with reviewed property professionals.
+            </p>
           </div>
           <div className="flex items-center gap-3 text-body text-white/90">
             <Check aria-hidden="true" className="size-4 shrink-0 text-white" />
