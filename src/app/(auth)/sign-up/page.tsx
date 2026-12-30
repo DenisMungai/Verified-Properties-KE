@@ -26,7 +26,7 @@ async function SignUpLoader({ searchParams }: { searchParams: SearchParams }) {
 
 export default function SignUpPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <AuthShell title="Create your account" subtitle="Save homes, contact listers and manage your listings.">
+    <AuthShell title="Create your account" subtitle="Save homes, contact listers and manage your listings." headerless>
       <Suspense fallback={<FormSkeleton fields={4} />}>
         <SignUpLoader searchParams={searchParams} />
       </Suspense>
