@@ -675,6 +675,25 @@ The body carries the counts when it fails, and the server log has the same line:
 **At go-live**, clear the sandbox billing rows before the first real payment, so this check and
 `reconciliation` only ever judge real transactions.
 
+**The Paystack account is shared with FitConnect** (`prompts/card-webhook-foreign-events.md`,
+2026-12-30). Paystack sends every event to every enabled webhook destination, so each app receives
+the other's events. Ours acknowledges any signed event whose `data.reference` is not one of ours
+(`VPKC-<uuid>`) with 200 and stores nothing, because it carries FitConnect's customers. The Worker
+log shows `[card] webhook ignored: not our reference event=<name>`. Such events still pass the
+signature and IP checks first, so a refused one still counts as `rejected`.
+
+The destinations are:
+
+- **The dashboard's single Live Webhook URL** is FitConnect's,
+  `https://fitconnect.co.ke/api/webhooks/paystack`. Never `www.`: it redirects, and a redirected
+  webhook is lost. Don't put a second URL in that field.
+- **Ours is an API-managed endpoint.** Create it with the live secret key:
+  `POST https://api.paystack.co/integration/webhooks/endpoints`, body
+  `{"name":"VerifiedPropertiesKE","url":"https://verifiedproperties.co.ke/api/payments/card/webhook","events":["charge.success"]}`.
+  List endpoints with `GET /integration/webhooks/endpoints`, test one with
+  `POST /integration/webhooks/endpoints/<code>/ping`, and turn one off with `PATCH …/<code>`
+  `{"enabled": false}`. Endpoint code: _not created yet_.
+
 ### New Sentry issue
 
 1. Open the issue: route, release, how many users, first and last seen.

@@ -3,13 +3,19 @@ import { z } from "zod";
 import { findPaymentByProviderReference, recordPaymentEvent } from "@/db/queries/payments";
 import { readRawBody } from "@/lib/payments/body";
 import { ipAllowed, requestIp } from "@/lib/payments/cidr";
+import { isCardReference } from "./config";
 import type { CardDeps } from "./deps";
 import { paystackSignatureValid } from "./signature";
 
 /**
  * The Paystack webhook (prompt S6 decision 16). Order matters: the signature is checked on the
  * raw bytes before anything is parsed or recorded (unsigned bodies are untrusted noise), then the
- * IP allowlist, then the event is recorded and acknowledged. Settlement happens after the response.
+ * IP allowlist, then ownership, then the event is recorded and acknowledged. Settlement happens
+ * after the response.
+ *
+ * The Paystack account is shared with another app, and Paystack sends every event to every
+ * endpoint (prompt `card-webhook-foreign-events`). An event without one of our references is
+ * acknowledged so Paystack stops retrying, and is never stored: it carries another app's customers.
  */
 
 const eventSchema = z.object({
@@ -46,8 +52,13 @@ export async function handleCardWebhook(deps: CardDeps | null, request: Request)
     return { status: 400 };
   }
   const event = eventSchema.safeParse(json);
+  const name = event.success ? event.data.event : "unrecognised";
   const reference = event.success ? event.data.data?.reference : undefined;
-  const payment = reference ? await findPaymentByProviderReference(deps.db, reference) : null;
+  if (!isCardReference(reference)) {
+    console.info(`[card] webhook ignored: not our reference event=${name}`);
+    return { status: 200 };
+  }
+  const payment = await findPaymentByProviderReference(deps.db, reference);
   await recordPaymentEvent(deps.db, {
     eventType: "card_webhook",
     paymentId: payment?.id,
@@ -56,7 +67,6 @@ export async function handleCardWebhook(deps: CardDeps | null, request: Request)
     payload: json,
   });
 
-  const name = event.success ? event.data.event : "unrecognised";
-  console.info(`[card] webhook ${name} reference=${reference ?? "-"}${payment ? "" : " (no matching payment)"}`);
+  console.info(`[card] webhook ${name} reference=${reference}${payment ? "" : " (no matching payment)"}`);
   return { status: 200, settlePaymentId: name === "charge.success" && payment ? payment.id : undefined };
 }

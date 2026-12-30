@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { parseServerEnv } from "@/lib/env";
 import { paymentView } from "@/lib/billing/payment-view";
-import { CARD_REFERENCE_PATTERN, cardReference, cardSettingsFor, isPaystackCheckoutUrl } from "./config";
+import { CARD_REFERENCE_PATTERN, cardReference, cardSettingsFor, isCardReference, isPaystackCheckoutUrl } from "./config";
 import { createPaystackGateway, transactionIdFromRaw } from "./paystack";
 import { paystackSignature, paystackSignatureValid } from "./signature";
 
@@ -61,6 +61,13 @@ describe("card settings", () => {
     const reference = cardReference("0b9e2c1a-4f5d-4c3b-9a8e-7d6c5b4a3f21");
     expect(reference).toMatch(CARD_REFERENCE_PATTERN);
     expect(reference).toMatch(/^[A-Za-z0-9.=-]+$/);
+  });
+
+  it("recognises only our own references, since the Paystack account is shared", () => {
+    expect(isCardReference(cardReference("0b9e2c1a-4f5d-4c3b-9a8e-7d6c5b4a3f21"))).toBe(true);
+    for (const other of ["FC-123", "T123456789", "VPKC-", "VPKC-not-a-uuid", "", undefined, null, 42]) {
+      expect(isCardReference(other)).toBe(false);
+    }
   });
 });
 

@@ -49,6 +49,11 @@ export function isPaystackCheckoutUrl(url: string): boolean {
 /** Our card references: "VPKC-" + the payment's uuid. Letters, digits and "-" only (Paystack rule). */
 export const CARD_REFERENCE_PATTERN = /^VPKC-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** True only for a reference this app made. The Paystack account is shared, so others arrive too. */
+export function isCardReference(value: unknown): value is string {
+  return typeof value === "string" && CARD_REFERENCE_PATTERN.test(value);
+}
+
 export function cardReference(paymentKey: string): string {
   return `VPKC-${paymentKey}`;
 }

@@ -10,7 +10,7 @@ import type { JobDeps } from "@/lib/jobs/types";
 import { CARD_CANCEL_BLOCK_MINUTES } from "./constants";
 import { sendPaymentReceipt } from "./receipts";
 import * as schema from "@/db/schema";
-import { cardSettingsFor } from "@/lib/card/config";
+import { cardReference, cardSettingsFor } from "@/lib/card/config";
 import type { CardDeps } from "@/lib/card/deps";
 import { settleCardPayment } from "@/lib/card/settle-card";
 import { paystackSignature } from "@/lib/card/signature";
@@ -412,6 +412,38 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
       settlePaymentId: started.paymentId,
     });
     expect(await events()).toBe(1);
+  });
+
+  it("acknowledges another app's signed events without storing them, and keeps our unmatched ones", async () => {
+    const signed = (payload: unknown) => {
+      const body = JSON.stringify(payload);
+      return new Request("https://app.example/api/payments/card/webhook", {
+        method: "POST",
+        headers: { "x-paystack-signature": paystackSignature(body, SECRET), "content-type": "application/json" },
+        body,
+      });
+    };
+    const allEvents = async () => Number((await one<{ n: string }>(`select count(*) as n from payment_events`)).n);
+    const before = await allEvents();
+
+    const foreign = [
+      { event: "charge.success", data: { reference: "FC-123", customer: { email: "member@example.com" } } },
+      { event: "transfer.success", data: { amount: 5000 } },
+      { event: "ping" },
+      { unexpected: true },
+    ];
+    for (const payload of foreign) {
+      expect(await handleCardWebhook(card, signed(payload))).toEqual({ status: 200 });
+    }
+    expect(await allEvents()).toBe(before);
+
+    const orphan = cardReference("0b9e2c1a-4f5d-4c3b-9a8e-7d6c5b4a3f21");
+    expect(await handleCardWebhook(card, signed({ event: "charge.success", data: { reference: orphan } }))).toEqual({ status: 200 });
+    const recorded = await one<{ n: string }>(
+      `select count(*) as n from payment_events where event_type = 'card_webhook' and payment_id is null and payload->'data'->>'reference' = $1`,
+      [orphan],
+    );
+    expect(Number(recorded.n)).toBe(1);
   });
 
   it("uses the same invoice for card and M-Pesa, and flags the second payment of a paid invoice", async () => {

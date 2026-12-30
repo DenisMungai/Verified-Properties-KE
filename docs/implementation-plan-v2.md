@@ -640,7 +640,9 @@ re-checked on the live site yet.
 - [ ] Webhook URL registered in Paystack's dashboard and reaching us — not confirmed (the dashboard
   was not checked) and no real delivery recorded yet. Payments still settle without it, through
   the checkout return page and the `payment-checks` job, but later, and `payment_webhooks` alerts
-  once two confirmed payments arrive without a webhook
+  once two confirmed payments arrive without a webhook. The account is shared with FitConnect,
+  which holds the dashboard's single webhook URL. Ours is an API-managed endpoint, not created
+  yet, and it ignores FitConnect's events without storing them (`OPERATIONS.md` "Payment webhooks")
 - [x] Webhooks checked against the signature over the raw bytes and the published IP allowlist —
   `card.test` (HMAC-SHA512 of the raw body; Paystack's IPs enforced with a live key);
   `billing-ui.integration` "refuses an unsigned webhook…". Still to do: confirm against a real
