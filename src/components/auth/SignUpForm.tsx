@@ -50,25 +50,27 @@ export function SignUpForm({
         />
         {state.fieldErrors?.intent && <p className="text-micro font-medium text-danger">{state.fieldErrors.intent}</p>}
       </div>
-      <Field id="name" label="Full name" error={state.fieldErrors?.name} required>
-        {(control) => <Input {...control} name="name" autoComplete="name" defaultValue={state.values?.name} />}
-      </Field>
-      <Field id="email" label="Email address" error={state.fieldErrors?.email} required>
-        {(control) => (
-          <Input
-            {...control}
-            name="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            defaultValue={state.values?.email}
-          />
-        )}
-      </Field>
+      {/* Side by side from 360px so the whole form fits without scrolling (owner's call, 2026-12-30). */}
+      <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:gap-y-5 min-[360px]:grid-cols-2">
+        <Field id="name" label="Full name" error={state.fieldErrors?.name} required>
+          {(control) => <Input {...control} name="name" autoComplete="name" defaultValue={state.values?.name} />}
+        </Field>
+        <Field id="email" label="Email address" error={state.fieldErrors?.email} required>
+          {(control) => (
+            <Input
+              {...control}
+              name="email"
+              type="email"
+              autoComplete="email"
+              defaultValue={state.values?.email}
+            />
+          )}
+        </Field>
+      </div>
       <Field
         id="password"
         label="Password"
-        hint={`At least ${PASSWORD_MIN} characters. A short phrase is easier to remember and harder to guess.`}
+        hint={`At least ${PASSWORD_MIN} characters.`}
         error={state.fieldErrors?.password}
         required
       >
@@ -85,15 +87,20 @@ export function SignUpForm({
         </Link>
         .
       </p>
-      <Button type="submit" size="lg" loading={pending} className="w-full">
-        Create account
-      </Button>
-      {googleEnabled && (
-        <>
-          <AuthDivider />
-          <GoogleButton formAction={googleAction} loading={googlePending} />
-        </>
-      )}
+      {/* Create account stays the first submit, so Enter still submits the email form. */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:gap-3">
+        <Button type="submit" size="lg" loading={pending} className="w-full sm:flex-1">
+          Create account
+        </Button>
+        {googleEnabled && (
+          <>
+            <div className="sm:hidden">
+              <AuthDivider />
+            </div>
+            <GoogleButton formAction={googleAction} loading={googlePending} className="sm:flex-1" />
+          </>
+        )}
+      </div>
       <p className="text-body text-ink">
         Already have an account?{" "}
         <Link href={signInHref} className="font-medium text-emerald-700 underline-offset-4 hover:underline">

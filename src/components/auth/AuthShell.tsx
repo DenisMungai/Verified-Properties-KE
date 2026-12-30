@@ -16,12 +16,15 @@ export function AuthShell({
   title,
   subtitle,
   headerless = false,
+  subtitleFromSm = false,
   children,
 }: {
   title: string;
   subtitle: string;
   /** The page hides the site header and footer (CHROME_HIDDEN_PATHS), so the shell fills the whole screen. */
   headerless?: boolean;
+  /** Hide the subtitle on phones (< sm) so a long form fits without scrolling. */
+  subtitleFromSm?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -70,7 +73,7 @@ export function AuthShell({
           {headerless && <Logo className="self-start" />}
           <div className="flex flex-col gap-2">
             <h1 className="text-display-sm">{title}</h1>
-            <p className="text-body text-slate-600">{subtitle}</p>
+            <p className={cn("text-body text-slate-600", subtitleFromSm && "hidden sm:block")}>{subtitle}</p>
           </div>
           {children}
         </div>

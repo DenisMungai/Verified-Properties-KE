@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { Button } from "@/components/ui";
+import { cn } from "@/lib/cn";
 
 /** Google's four-colour "G" mark, as Google's sign-in branding guidelines supply it. */
 function GoogleMark() {
@@ -32,12 +33,21 @@ function GoogleMark() {
 export function GoogleButton({
   formAction,
   loading,
+  className,
 }: {
   formAction: ComponentProps<"button">["formAction"];
   loading: boolean;
+  className?: string;
 }) {
   return (
-    <Button type="submit" variant="secondary" size="lg" formAction={formAction} loading={loading} className="w-full">
+    <Button
+      type="submit"
+      variant="secondary"
+      size="lg"
+      formAction={formAction}
+      loading={loading}
+      className={cn("w-full", className)}
+    >
       {!loading && <GoogleMark />}
       Continue with Google
     </Button>
