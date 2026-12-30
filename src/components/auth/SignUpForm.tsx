@@ -34,7 +34,7 @@ export function SignUpForm({
   const intent = state.values?.intent === "list" || state.values?.intent === "find" ? state.values.intent : defaultIntent;
 
   return (
-    <form ref={formRef} action={action} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} action={action} noValidate className="flex flex-col gap-4 sm:gap-5">
       <FormAlert state={state} />
       <FormAlert state={googleState} />
       {next && <input type="hidden" name="next" value={next} />}

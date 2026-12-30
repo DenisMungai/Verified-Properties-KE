@@ -63,7 +63,8 @@ export function AuthShell({
           </div>
         </div>
       </aside>
-      <div className="flex justify-center bg-canvas px-4 py-10 md:px-6 lg:px-12 lg:pt-28">
+      {/* Small top padding and, from lg, centred: the whole form fits on short laptop and phone screens. */}
+      <div className="flex justify-center bg-canvas px-4 py-6 md:px-6 lg:items-center lg:px-12 lg:py-8">
         <div className="flex w-full max-w-[32rem] flex-col gap-6">
           {/* With no site header, the logo is the page's way home. */}
           {headerless && <Logo className="self-start" />}

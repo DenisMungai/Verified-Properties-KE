@@ -31,7 +31,7 @@ export function SignInForm({
   const answered = Boolean(state.formError || googleState.formError);
 
   return (
-    <form ref={formRef} action={action} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} action={action} noValidate className="flex flex-col gap-4 sm:gap-5">
       {notice && !answered && !googleError && <FormAlert state={{ message: notice }} />}
       {googleError && !answered && <FormAlert state={{ formError: googleError }} />}
       <FormAlert state={state} />

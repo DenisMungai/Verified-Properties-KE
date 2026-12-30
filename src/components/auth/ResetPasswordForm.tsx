@@ -15,7 +15,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   useFocusFirstError(formRef, state);
 
   return (
-    <form ref={formRef} action={action} noValidate className="flex flex-col gap-5">
+    <form ref={formRef} action={action} noValidate className="flex flex-col gap-4 sm:gap-5">
       <FormAlert state={state} />
       <input type="hidden" name="token" value={token} />
       <Field
