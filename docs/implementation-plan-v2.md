@@ -637,12 +637,14 @@ re-checked on the live site yet.
   live key is on the Worker (2026-12-30: an unsigned `POST /api/payments/card/webhook` returns 401
   on the apex and workers.dev; a test key in production would return 404). The KES 1 payment and
   refund (section 12) are not done
-- [ ] Webhook URL registered in Paystack's dashboard and reaching us — not confirmed (the dashboard
-  was not checked) and no real delivery recorded yet. Payments still settle without it, through
+- [x] Webhook URL registered in Paystack's dashboard and reaching us — registered as the
+  API-managed endpoint `WHK_eb4fc969`; Paystack's ping reached the Worker on 2026-12-30 and passed
+  the signature and IP checks. A real `charge.success` comes with the KES 1 payment. Payments
+  would still settle without it, through
   the checkout return page and the `payment-checks` job, but later, and `payment_webhooks` alerts
   once two confirmed payments arrive without a webhook. The account is shared with FitConnect,
-  which holds the dashboard's single webhook URL. Ours is an API-managed endpoint, not created
-  yet, and it ignores FitConnect's events without storing them (`OPERATIONS.md` "Payment webhooks")
+  which holds the dashboard's single webhook URL; ours ignores FitConnect's events without storing
+  them (`OPERATIONS.md` "Payment webhooks")
 - [x] Webhooks checked against the signature over the raw bytes and the published IP allowlist —
   `card.test` (HMAC-SHA512 of the raw body; Paystack's IPs enforced with a live key);
   `billing-ui.integration` "refuses an unsigned webhook…". Still to do: confirm against a real

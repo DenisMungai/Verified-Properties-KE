@@ -692,7 +692,10 @@ The destinations are:
   `{"name":"VerifiedPropertiesKE","url":"https://verifiedproperties.co.ke/api/payments/card/webhook","events":["charge.success"]}`.
   List endpoints with `GET /integration/webhooks/endpoints`, test one with
   `POST /integration/webhooks/endpoints/<code>/ping`, and turn one off with `PATCH …/<code>`
-  `{"enabled": false}`. Endpoint code: _not created yet_.
+  `{"enabled": false}`. Ours is **`WHK_eb4fc969`** ("Verified Properties", `charge.success`,
+  enabled; it already existed when checked on 2026-12-30, so don't create a second). A ping on
+  2026-12-30 reached the Worker, passed the signature and IP checks, and was logged as
+  `webhook ignored: not our reference event=unrecognised` (a ping carries no reference).
 
 ### New Sentry issue
 
