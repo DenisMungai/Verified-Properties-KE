@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useActionState, useRef } from "react";
 import { googleSignInAction, signUpAction } from "@/app/(auth)/actions";
-import { AuthDivider } from "@/components/auth/AuthDivider";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 import { FormAlert } from "@/components/forms/FormAlert";
 import { PasswordInput } from "@/components/forms/PasswordInput";
@@ -34,7 +33,7 @@ export function SignUpForm({
   const intent = state.values?.intent === "list" || state.values?.intent === "find" ? state.values.intent : defaultIntent;
 
   return (
-    <form ref={formRef} action={action} noValidate className="flex flex-col gap-4 sm:gap-5">
+    <form ref={formRef} action={action} noValidate className="flex flex-col gap-3 sm:gap-5">
       <FormAlert state={state} />
       <FormAlert state={googleState} />
       {next && <input type="hidden" name="next" value={next} />}
@@ -43,7 +42,8 @@ export function SignUpForm({
         <SegmentedControl
           key={intent}
           legend="What brings you here?"
-          legendClassName="mb-2 text-small font-medium text-ink"
+          // Read out everywhere; shown from sm (phones: the two options explain themselves).
+          legendClassName="sr-only text-small font-medium text-ink sm:not-sr-only sm:mb-2"
           name="intent"
           defaultValue={intent}
           options={INTENTS}
@@ -51,7 +51,7 @@ export function SignUpForm({
         {state.fieldErrors?.intent && <p className="text-micro font-medium text-danger">{state.fieldErrors.intent}</p>}
       </div>
       {/* Side by side from 360px so the whole form fits without scrolling (owner's call, 2026-12-30). */}
-      <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:gap-y-5 min-[360px]:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-3 sm:gap-y-5 min-[360px]:grid-cols-2">
         <Field id="name" label="Full name" error={state.fieldErrors?.name} required>
           {(control) => <Input {...control} name="name" autoComplete="name" defaultValue={state.values?.name} />}
         </Field>
@@ -88,17 +88,13 @@ export function SignUpForm({
         .
       </p>
       {/* Create account stays the first submit, so Enter still submits the email form. */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:gap-3">
+      {/* No "or" line: side by side from sm, stacked on phones, so the page fits without scrolling. */}
+      <div className="flex flex-col gap-3 sm:flex-row">
         <Button type="submit" size="lg" loading={pending} className="w-full sm:flex-1">
           Create account
         </Button>
         {googleEnabled && (
-          <>
-            <div className="sm:hidden">
-              <AuthDivider />
-            </div>
-            <GoogleButton formAction={googleAction} loading={googlePending} className="sm:flex-1" />
-          </>
+          <GoogleButton formAction={googleAction} loading={googlePending} className="sm:flex-1" />
         )}
       </div>
       <p className="text-body text-ink">

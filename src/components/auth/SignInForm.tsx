@@ -31,7 +31,7 @@ export function SignInForm({
   const answered = Boolean(state.formError || googleState.formError);
 
   return (
-    <form ref={formRef} action={action} noValidate className="flex flex-col gap-4 sm:gap-5">
+    <form ref={formRef} action={action} noValidate className="flex flex-col gap-3 sm:gap-5">
       {notice && !answered && !googleError && <FormAlert state={{ message: notice }} />}
       {googleError && !answered && <FormAlert state={{ formError: googleError }} />}
       <FormAlert state={state} />
@@ -65,7 +65,8 @@ export function SignInForm({
       </Button>
       {googleEnabled && (
         <>
-          <AuthDivider />
+          {/* Phones skip the "or" line so the whole page fits without scrolling. */}
+          <AuthDivider className="hidden sm:flex" />
           <div className="flex flex-col gap-2">
             <GoogleButton formAction={googleAction} loading={googlePending} />
             <p className="text-micro text-slate-600">
