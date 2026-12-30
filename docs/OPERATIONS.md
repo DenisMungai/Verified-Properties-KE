@@ -351,7 +351,8 @@ Set up in Google Cloud Console (prompt `google-sign-in`):
    `https://verifiedproperties.co.ke` and `http://localhost:3000`. Authorised redirect URIs:
    `https://verifiedproperties.co.ke/api/auth/callback/google` and
    `http://localhost:3000/api/auth/callback/google`.
-3. `npx wrangler secret put GOOGLE_CLIENT_ID`, `npx wrangler secret put GOOGLE_CLIENT_SECRET`,
+3. `npx wrangler secret put GOOGLE_CLIENT_ID --name verified-properties-ke` and the same for
+   `GOOGLE_CLIENT_SECRET` (there is no wrangler.toml, so `--name` is required),
    then `npm run deploy:vinext`. Locally, put both in `.env.local`.
 
 How it behaves: Google only links to an existing email/password account whose email is verified.
@@ -862,7 +863,7 @@ Create from `main`). "Redeploy" of an old deployment keeps its old values.
 | Upstash Redis | Upstash → the database → **Reset password/token**. Update `UPSTASH_REDIS_REST_TOKEN` in Vercel, deploy. Until the deploy, the old token is refused and the app's rate limits fail open (logged as `[rate-limit] provider error`; Better Auth's own limiter still applies), so deploy straight away. If the variable is *removed*, production refuses rate-limited actions instead. |
 | QStash | Upstash → QStash → **Roll signing keys**: set the new `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in Vercel, deploy. Rotating `QSTASH_TOKEN` only affects `npm run jobs:schedule`. |
 | `BETTER_AUTH_SECRET` | New value, deploy. Signs everyone out; email links in flight stop working. It also encrypts stored Google tokens; we never use them, and each Google sign-in replaces them, so nothing else breaks. |
-| `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → the VerifiedPropertiesKE OAuth client → **Add secret**. Set it with `npx wrangler secret put GOOGLE_CLIENT_SECRET`, deploy, check a Google sign-in, then disable the old secret in the console. A sign-in started before the deploy fails once and works on retry. |
+| `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → the VerifiedPropertiesKE OAuth client → **Add secret**. Set it with `npx wrangler secret put GOOGLE_CLIENT_SECRET --name verified-properties-ke`, deploy, check a Google sign-in, then disable the old secret in the console. A sign-in started before the deploy fails once and works on retry. |
 
 Never paste a secret into a chat, issue or commit. `.env` and `.env.local` are gitignored.
 
