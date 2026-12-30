@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import { Check } from "lucide-react";
 import livingRoomImage from "@/assets/images/auth-living-room.jpg";
+import { Logo } from "@/components/layout/Logo";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 
@@ -67,6 +68,8 @@ export function AuthShell({
       </aside>
       <div className="flex justify-center bg-canvas px-4 py-10 md:px-6 lg:px-12 lg:pt-28">
         <div className="flex w-full max-w-[32rem] flex-col gap-6">
+          {/* With no site header, the logo is the page's way home. */}
+          {headerless && <Logo className="self-start" />}
           <div className="flex flex-col gap-2">
             <h1 className="text-display-sm">{title}</h1>
             <p className="text-body text-slate-600">{subtitle}</p>
