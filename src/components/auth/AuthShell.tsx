@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Check } from "lucide-react";
 import livingRoomImage from "@/assets/images/auth-living-room.jpg";
 import { BRAND } from "@/lib/brand";
+import { cn } from "@/lib/cn";
 
 const POINTS = ["Clear listings", "Reviewed listers", "Better decisions"] as const;
 
@@ -11,9 +12,25 @@ const POINTS = ["Clear listings", "Reviewed listers", "Better decisions"] as con
  * living-room photo, with the brand copy on top; form on warm canvas on the right, under the
  * solid header. Below lg the form stands alone.
  */
-export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+export function AuthShell({
+  title,
+  subtitle,
+  headerless = false,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  /** The page hides the site header (HIDDEN_HEADER_PATHS), so the shell fills the whole screen. */
+  headerless?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="grid min-h-[calc(100dvh-67px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div
+      className={cn(
+        "grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]",
+        headerless ? "min-h-dvh" : "min-h-[calc(100dvh-67px)]",
+      )}
+    >
       <aside className="relative isolate hidden overflow-hidden bg-emerald-700 px-10 py-14 text-white lg:flex xl:px-16">
         <Image
           src={livingRoomImage}

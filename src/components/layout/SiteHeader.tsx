@@ -51,7 +51,7 @@ async function MobileActions() {
  */
 export function SiteHeader() {
   return (
-    <header className="group/header sticky top-0 z-40 min-h-[66px] border-b border-line bg-white/95 backdrop-blur transition-colors duration-200 has-[[data-header-overlay]]:border-transparent has-[[data-header-overlay]]:bg-transparent has-[[data-header-overlay]]:backdrop-blur-none print:hidden">
+    <header className="group/header sticky top-0 z-40 min-h-[66px] border-b border-line bg-white/95 backdrop-blur transition-colors duration-200 has-[[data-header-overlay]]:border-transparent has-[[data-header-overlay]]:bg-transparent has-[[data-header-overlay]]:backdrop-blur-none has-[[data-header-hidden]]:hidden print:hidden">
       <Suspense fallback={null}>
         <HeaderOverlayFlag />
       </Suspense>

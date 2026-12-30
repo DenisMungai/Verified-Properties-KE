@@ -29,7 +29,7 @@ async function SignInLoader({ searchParams }: { searchParams: SearchParams }) {
 
 export default function SignInPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to continue to your account.">
+    <AuthShell title="Welcome back" subtitle="Sign in to continue to your account." headerless>
       <Suspense fallback={<FormSkeleton fields={2} />}>
         <SignInLoader searchParams={searchParams} />
       </Suspense>

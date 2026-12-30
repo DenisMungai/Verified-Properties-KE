@@ -9,10 +9,14 @@ const CLEAR_SCROLL_LIMIT = 16;
 /** Pages whose photo runs up behind the header: only the home hero (auth pages use the solid header). */
 export const CLEAR_HEADER_PATHS: ReadonlySet<string> = new Set(["/"]);
 
+/** Pages shown without the site header at all (the owner's call, 2026-12-30). */
+export const HIDDEN_HEADER_PATHS: ReadonlySet<string> = new Set(["/sign-in"]);
+
 /**
- * Renders a hidden marker inside the header while it should be clear: on a photo page, at the
- * top. SiteHeader styles itself with `has-[[data-header-overlay]]` variants, so the header stays a
- * server component and those pages prerender clear (no white flash). Elsewhere it renders nothing: solid.
+ * Renders a hidden marker inside the header for the state it should take. SiteHeader styles itself
+ * with `has-[[data-header-hidden]]` (not shown) and `has-[[data-header-overlay]]` (clear over a
+ * photo, at the top) variants, so the header stays a server component and those pages prerender in
+ * the right state, with no flash. Elsewhere it renders nothing: solid.
  */
 export function HeaderOverlayFlag() {
   const pathname = usePathname();
@@ -27,6 +31,7 @@ export function HeaderOverlayFlag() {
     return () => window.removeEventListener("scroll", update);
   }, []);
 
+  if (HIDDEN_HEADER_PATHS.has(pathname)) return <span data-header-hidden hidden />;
   if (!CLEAR_HEADER_PATHS.has(pathname) || !atTop) return null;
   return <span data-header-overlay hidden />;
 }
