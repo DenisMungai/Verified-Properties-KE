@@ -10,7 +10,7 @@ const CLEAR_SCROLL_LIMIT = 16;
 export const CLEAR_HEADER_PATHS: ReadonlySet<string> = new Set(["/"]);
 
 /** Pages shown without the site header at all (the owner's call, 2026-12-30). */
-export const HIDDEN_HEADER_PATHS: ReadonlySet<string> = new Set(["/sign-in", "/sign-up"]);
+export const HIDDEN_HEADER_PATHS: ReadonlySet<string> = new Set(["/sign-in", "/sign-up", "/forgot-password"]);
 
 /**
  * Renders a hidden marker inside the header for the state it should take. SiteHeader styles itself

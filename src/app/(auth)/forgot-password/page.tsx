@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Reset your password" };
 
 export default function ForgotPasswordPage() {
   return (
-    <AuthShell title="Reset your password" subtitle="Enter your email and we'll send you a link to choose a new one.">
+    <AuthShell title="Reset your password" subtitle="Enter your email and we'll send you a link to choose a new one." headerless>
       <EmailOnlyForm />
       <p className="text-body text-ink">
         Remembered it?{" "}
