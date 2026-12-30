@@ -21,14 +21,14 @@ export interface LegalFacts {
 
 export const LEGAL: LegalFacts = {
   operatorName: null,
-  contactEmail: null,
+  contactEmail: "support@verifiedproperties.co.ke",
   postalAddress: null,
   odpcRegistration: null,
   effectiveDate: null,
 };
 
 /** When the wording below was last changed. */
-export const LEGAL_LAST_UPDATED = "2026-12-25";
+export const LEGAL_LAST_UPDATED = "2026-12-30";
 
 /** Privacy requests: inside the Data Protection Act's 14-day window for most rights. */
 export const PRIVACY_RESPONSE_DAYS = 7;
