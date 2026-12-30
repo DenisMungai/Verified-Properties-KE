@@ -168,8 +168,10 @@ longer spends production's allowance:
 Both projects are Frankfurt, Postgres 18, 0.25 CU, and each has its own 100 CU-hours. A new
 migration is applied to `dev`, `test` and production. `test` must stay free of SAMPLE data:
 don't run `db:seed` against it. `db:seed -- --remove` also deletes the photos in the dev bucket,
-which `test` and `e2e` share with `dev`. The old `dev`, `test` and `e2e` branches in
-`falling-sky-58396938` are retired.
+which `test` and `e2e` share with `dev`. The old `dev` (`br-ancient-pine-b91b3kvl`), `test`
+(`br-little-grass-b9u1hdjk`) and `e2e` (`br-ancient-recipe-b99mstln`) branches in
+`falling-sky-58396938` were deleted on 2026-12-30, with the old dev photo buckets;
+`production` is now that project's only branch.
 
 **Do not trust `.env.production.local` for production.** Its `DATABASE_URL` points at the **dev**
 database (now `ep-calm-night-bgoufntg` in the dev project), and its Resend, Upstash, R2, Paystack
@@ -818,8 +820,7 @@ copy and renames the branches, so the live site runs on the backup. In the Neon 
 **Protected branches** would block accidental deletes and resets, but the free plan allows none
 (checked 2026-11-11: "maximum number of protected branches for your current plan"). Turn it on
 for `production` if the plan is upgraded. Until then, never run delete or reset on
-`br-mute-star-b92vpkso`: it is production, it holds the photo storage buckets, and `dev` and
-`test` are its children.
+`br-mute-star-b92vpkso`: it is production, and it holds the photo storage buckets.
 
 ---
 
