@@ -155,8 +155,24 @@ another project (Kijani House has its own overage) frees nothing here. Measured 
 `falling-sky-58396938`: 396,619 compute-seconds = **110.2 CU-hours** against the 100 allowance, from
 1,585,567 seconds (440 hours) of active time at 0.25 CU. The allowance resets **2027-01-01**.
 
-**Do not trust `.env.production.local` for production.** Its `DATABASE_URL` points at
-`ep-weathered-cloud-b9h4jvv4`, which is the **dev** branch, and its Resend, Upstash, R2, Paystack
+**Databases since 2026-12-30** (`prompts/neon-dev-test-own-project.md`). Development work no
+longer spends production's allowance:
+
+| Project | Branch | Endpoint | Used by |
+| --- | --- | --- | --- |
+| `falling-sky-58396938` (Verified Properties KE) | `production` `br-mute-star-b92vpkso` | `ep-summer-morning-b9otl4v9` | The live Worker, and nothing else |
+| `late-tree-05638973` (verifiedpropertieske-dev) | `dev` `br-steep-truth-bgwu4hnq` (default) | `ep-calm-night-bgoufntg` | `npm run dev`, `db:migrate`, `db:seed`; photo buckets `listing-photos` and `private-uploads` with CORS for localhost:3000 only |
+| `late-tree-05638973` | `test` `br-restless-butterfly-bgvee0md`, a child of `dev` branched before the seed | `ep-cool-base-bgf645er` | `npm run test:integration` (needs empty tables) |
+| `late-tree-05638973` | `e2e` `br-dry-dust-bgyuodw7`, a child of `dev` | `ep-soft-hat-bg5wmcm3` | `npm run e2e` |
+
+Both projects are Frankfurt, Postgres 18, 0.25 CU, and each has its own 100 CU-hours. A new
+migration is applied to `dev`, `test` and production. `test` must stay free of SAMPLE data:
+don't run `db:seed` against it. `db:seed -- --remove` also deletes the photos in the dev bucket,
+which `test` and `e2e` share with `dev`. The old `dev`, `test` and `e2e` branches in
+`falling-sky-58396938` are retired.
+
+**Do not trust `.env.production.local` for production.** Its `DATABASE_URL` points at the **dev**
+database (now `ep-calm-night-bgoufntg` in the dev project), and its Resend, Upstash, R2, Paystack
 and Africa's Talking entries are blank. The authoritative production values are the Vercel
 project's, and the ones that matter are stored there as *sensitive*, so they are write-only and
 cannot be read back by API, CLI or dashboard.
@@ -271,9 +287,10 @@ jobs all fall inside it: about **3 hours a day**. The UptimeRobot ops check (eve
 minute UptimeRobot picks) is usually a window of its own: about **2.2 hours a day**. Background is
 therefore **about 5.2 hours a day, ~160 active hours or ~40 CU-hours a month, against the 400 hours
 (13 a day) the allowance buys**. Everything else comes out of the remainder: visitors on pages that
-read the database, real messages and payments (which wake the gated jobs at :30), and local
-`npm run dev` and test runs, because the `dev` and `test` branches share the project's allowance.
-Aim to keep the total under about 10 hours a day. The Free plan has no hourly or daily usage API
+read the database, and real messages and payments (which wake the gated jobs at :30). Local
+`npm run dev` and test runs no longer count here: since 2026-12-30 they use the separate dev
+project `late-tree-05638973` (see "Databases" above). Aim to keep the total under about 10 hours a
+day. The Free plan has no hourly or daily usage API
 (`get_project_consumption` answers 403), so read the period totals instead: Neon console →
 project → Usage, or `active_time_seconds` and `compute_time_seconds` from `describe_project`,
 divided by the days elapsed. Don't shorten the idle timeout to cut usage: it only makes each wake
@@ -863,8 +880,9 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 Added in S22 (`prompts/s22-e2e-a11y-perf.md`). The suite runs locally only, never in CI and never
 against production. Results and findings are in `docs/QUALITY_REPORT.md`.
 
-**Where it runs.** On the Neon `e2e` branch (`br-ancient-recipe-b99mstln`, endpoint
-`ep-super-base-b9lh695m`), a child of `dev`. The suite starts its own `next dev` on
+**Where it runs.** On the Neon `e2e` branch of the dev project (`late-tree-05638973`, branch
+`br-dry-dust-bgyuodw7`, endpoint `ep-soft-hat-bg5wmcm3`; moved from the production project on
+2026-12-30), a child of `dev`. The suite starts its own `next dev` on
 `http://localhost:3100`. It builds into `.next-e2e/`, so your own `npm run dev` on :3000 can keep
 running. That server uses the e2e branch, **no Paystack key** — hosted checkout is off, so the
 suite settles its open invoice the way an off-platform payment is settled: a billing admin records
@@ -877,8 +895,9 @@ any endpoint except the e2e one.
 **Once.** Put these in `.env.local`:
 
 - `E2E_DATABASE_URL` and `E2E_DATABASE_URL_UNPOOLED`: the e2e branch's pooled and direct strings.
-- `NEON_API_KEY` (Neon console > Account > API keys), `E2E_NEON_PROJECT_ID=falling-sky-58396938`
-  and `E2E_NEON_BRANCH_ID=br-ancient-recipe-b99mstln`. These let each run reset the branch from
+- `NEON_API_KEY` (Neon console > Account > API keys), `E2E_NEON_PROJECT_ID=late-tree-05638973`
+  and `E2E_NEON_BRANCH_ID=br-dry-dust-bgyuodw7`. Never point these at `falling-sky-58396938`: the
+  reset is a branch restore, and a restore on the production project once swapped production. These let each run reset the branch from
   `dev` first.
 
 **Each run.**
