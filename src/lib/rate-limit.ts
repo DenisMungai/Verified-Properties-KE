@@ -17,6 +17,8 @@ export const POLICIES = {
   signInPerEmail: { name: "sign-in:email", limit: 5, windowSeconds: 15 * 60 },
   signInPerIp: { name: "sign-in:ip", limit: 20, windowSeconds: 15 * 60 },
   signUpPerIp: { name: "sign-up:ip", limit: 5, windowSeconds: 60 * 60 },
+  /** Starts of Google sign-in (prompt google-sign-in). */
+  oauthStartPerIp: { name: "oauth-start:ip", limit: 20, windowSeconds: 15 * 60 },
   resetPerEmail: { name: "reset:email", limit: 3, windowSeconds: 60 * 60 },
   resetPerIp: { name: "reset:ip", limit: 10, windowSeconds: 60 * 60 },
   passwordChangePerUser: { name: "password-change:user", limit: 5, windowSeconds: 15 * 60 },

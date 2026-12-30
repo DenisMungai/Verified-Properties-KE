@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isAPIError } from "better-auth/api";
 import { type ActionState, fieldErrorsFrom, GENERIC_FAILURE, keepValues } from "@/lib/action-state";
-import { getAuth } from "@/lib/auth";
+import { getAuth, isGoogleSignInEnabled } from "@/lib/auth";
+import { googleCallbackUrls, listerOnboardingPath } from "@/lib/google-sign-in";
 import { errorName } from "@/lib/log";
 import {
   POLICIES,
@@ -14,11 +15,12 @@ import {
   tooManyAttemptsMessage,
 } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
-import { DEFAULT_SIGNED_IN_PATH, safeNextPath } from "@/lib/safe-redirect";
+import { safeNextPath } from "@/lib/safe-redirect";
 import {
   PASSWORD_MAX,
   PASSWORD_MIN,
   emailOnlySchema,
+  googleSignInSchema,
   resetPasswordSchema,
   signInSchema,
   signUpSchema,
@@ -84,12 +86,7 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
   const next = safeNextPath(formData.get("next"));
   // Listers land on onboarding; everyone else returns where they came from. A lister who came
   // from somewhere (an agency invite, prompt S23) goes back there after onboarding.
-  const destination =
-    parsed.data.intent === "list"
-      ? next === DEFAULT_SIGNED_IN_PATH
-        ? "/account/onboarding"
-        : `/account/onboarding?next=${encodeURIComponent(next)}`
-      : next;
+  const destination = parsed.data.intent === "list" ? listerOnboardingPath(next) : next;
   try {
     // Only these three fields reach Better Auth; roles are granted server-side (buyer_tenant).
     // autoSignIn sets the session cookie; callbackURL is where the emailed verification link lands.
@@ -109,6 +106,33 @@ export async function signUpAction(_prev: ActionState, formData: FormData): Prom
     return { formError: GENERIC_FAILURE, values };
   }
   redirect(destination);
+}
+
+/**
+ * Starts Google sign-in (prompt google-sign-in). Better Auth sets the state and PKCE cookie
+ * through `nextCookies()`; Google returns to GET /api/auth/callback/google, which creates or
+ * signs in the user and redirects to one of the URLs built here.
+ */
+export async function googleSignInAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  if (!isGoogleSignInEnabled()) return { formError: GENERIC_FAILURE };
+  const parsed = googleSignInSchema.safeParse(keepValues(formData, ["next", "intent"]));
+  if (!parsed.success) return { formError: GENERIC_FAILURE };
+
+  const refusal = await limited([[POLICIES.oauthStartPerIp, rateLimitKey(await clientIp())]]);
+  if (refusal) return { formError: refusal };
+
+  let url: string | undefined;
+  try {
+    const result = await getAuth().api.signInSocial({
+      body: { provider: "google", disableRedirect: true, ...googleCallbackUrls(parsed.data) },
+      headers: await headers(),
+    });
+    url = result.url;
+  } catch (error) {
+    console.error("[auth] google sign-in start failed", apiErrorCode(error) ?? errorName(error));
+  }
+  if (!url) return { formError: GENERIC_FAILURE };
+  redirect(url);
 }
 
 export async function forgotPasswordAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

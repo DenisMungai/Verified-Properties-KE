@@ -25,12 +25,19 @@ const DISABLED_HTTP_PATHS = [
   "/delete-user/callback",
 ];
 
+export interface GoogleCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
 export interface CreateAuthOptions {
   db: DbExecutor;
   secret: string;
   baseURL: string;
   sendEmail: EmailTransport;
   production: boolean;
+  /** Registers Google sign-in when given (prompt google-sign-in). */
+  google?: GoogleCredentials;
   plugins?: BetterAuthPlugin[];
 }
 
@@ -38,7 +45,7 @@ export interface CreateAuthOptions {
  * Builds the Better Auth instance. Kept free of Next.js and `server-only` imports so integration
  * tests and scripts can construct it against a test branch; the app uses `src/lib/auth.ts`.
  */
-export function createAuth({ db, secret, baseURL, sendEmail, production, plugins = [] }: CreateAuthOptions) {
+export function createAuth({ db, secret, baseURL, sendEmail, production, google, plugins = [] }: CreateAuthOptions) {
   /** Fire-and-forget: response timing must not reveal whether an account exists. */
   function deliver(kind: string, to: string, content: Parameters<EmailTransport>[0]) {
     void sendEmail(content).catch((error: unknown) => {
@@ -83,6 +90,23 @@ export function createAuth({ db, secret, baseURL, sendEmail, production, plugins
       sendVerificationEmail: async ({ user, url }) => {
         deliver("verification", user.email, { to: user.email, ...verificationEmail(user.name, url) });
       },
+    },
+    socialProviders: google
+      ? {
+          google: {
+            clientId: google.clientId,
+            clientSecret: google.clientSecret,
+            prompt: "select_account",
+            // Avatars come only from our own uploads; the Google photo is never stored.
+            mapProfileToUser: () => ({ image: undefined }),
+          },
+        }
+      : undefined,
+    account: {
+      // Linking is left at Better Auth's defaults on purpose: Google links to an existing account
+      // only when that account's email is verified (`requireLocalEmailVerified`), so nobody can
+      // pre-register someone else's address and share their account (prompt google-sign-in, 1).
+      encryptOAuthTokens: true,
     },
     session: {
       expiresIn: SESSION_MAX_AGE_SECONDS,

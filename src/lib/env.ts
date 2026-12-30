@@ -15,6 +15,9 @@ const serverSchema = z.object({
   TEST_DATABASE_URL: z.string().optional(),
 
   BETTER_AUTH_SECRET: z.string().min(32, { error: "must be at least 32 characters" }).optional(),
+  /** Google sign-in (prompt google-sign-in); the button shows only when both are set. */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
   /** S3-compatible object storage (Neon Object Storage today; R2 works too). */
   STORAGE_S3_ENDPOINT: z.url().optional(),

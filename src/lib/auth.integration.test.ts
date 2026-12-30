@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { DbExecutor } from "@/db/executor";
+import { hasPasswordLogin } from "@/db/queries/accounts";
 import { getListerProfile, saveListerProfile } from "@/db/queries/lister-profiles";
 import { getUserRoles } from "@/db/queries/roles";
 import * as schema from "@/db/schema";
@@ -162,6 +163,41 @@ describe.skipIf(!url)("auth and accounts (integration)", { timeout: 60_000 }, ()
 
     await saveListerProfile(db, userId, { ...input, listerType: "developer" });
     expect((await getUserRoles(db, userId)).sort()).toEqual(["buyer_tenant", "owner"]);
+  });
+
+  it("tells password accounts from Google-only ones", async () => {
+    const email = await signUp("password-login");
+    const userId = await userIdFor(email);
+    expect(await hasPasswordLogin(db, userId)).toBe(true);
+
+    // A Google-only user has one account row, for google, and no credential row.
+    await db.delete(schema.accounts).where(inArray(schema.accounts.userId, [userId]));
+    await db.insert(schema.accounts).values({ id: `${prefix}google-acct`, userId, accountId: `${prefix}sub`, providerId: "google" });
+    expect(await hasPasswordLogin(db, userId)).toBe(false);
+  });
+
+  it("starts Google sign-in with our callback, the basic scopes and the account chooser", async () => {
+    const withGoogle = createAuth({
+      db,
+      secret: "integration-test-secret-integration-test-secret",
+      baseURL: "http://localhost:3000",
+      production: false,
+      sendEmail: async () => {},
+      google: { clientId: "test-client-id", clientSecret: "test-client-secret" },
+    });
+    const marker = `/${prefix}google-start`;
+    const result = await withGoogle.api.signInSocial({
+      body: { provider: "google", disableRedirect: true, callbackURL: marker, errorCallbackURL: "/sign-in" },
+    });
+    const url = new URL(result.url!);
+    expect(url.origin).toBe("https://accounts.google.com");
+    expect(url.searchParams.get("client_id")).toBe("test-client-id");
+    expect(url.searchParams.get("redirect_uri")).toBe("http://localhost:3000/api/auth/callback/google");
+    expect(url.searchParams.get("scope")?.split(" ").sort()).toEqual(["email", "openid", "profile"]);
+    expect(url.searchParams.get("prompt")).toBe("select_account");
+    expect(url.searchParams.get("state")).toBeTruthy();
+    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    await db.delete(schema.verifications).where(like(schema.verifications.value, `%${prefix}%`));
   });
 
   it("grants operator roles only to verified accounts, idempotently", async () => {

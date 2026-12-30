@@ -41,6 +41,12 @@ export const signUpSchema = z.object({
   intent: z.enum(SIGN_UP_INTENTS, { error: "Choose what brings you here." }),
 });
 
+/** Google sign-in start: the destination is made safe by `safeNextPath` afterwards. */
+export const googleSignInSchema = z.object({
+  next: z.string().max(512).optional(),
+  intent: z.enum(SIGN_UP_INTENTS).default("find"),
+});
+
 export const emailOnlySchema = z.object({ email });
 
 export const resetPasswordSchema = z

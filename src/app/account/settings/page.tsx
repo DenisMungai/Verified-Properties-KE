@@ -5,6 +5,8 @@ import { CircleCheck } from "lucide-react";
 import { PageHeading } from "@/components/account/PageHeading";
 import { ChangePasswordForm, NameForm, SignOutEverywhereForm } from "@/components/account/SettingsForms";
 import { FormSkeleton } from "@/components/forms/FormSkeleton";
+import { getDb } from "@/db";
+import { hasPasswordLogin } from "@/db/queries/accounts";
 import { requireUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -26,6 +28,7 @@ function Card({ title, description, children }: { title: string; description?: s
 
 async function Settings() {
   const user = await requireUser("/account/settings");
+  const hasPassword = await hasPasswordLogin(getDb(), user.id);
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <Card title="Profile">
@@ -39,9 +42,15 @@ async function Settings() {
           </p>
         </div>
       </Card>
-      <Card title="Password" description="Changing your password signs out your other devices.">
-        <ChangePasswordForm />
-      </Card>
+      {hasPassword ? (
+        <Card title="Password" description="Changing your password signs out your other devices.">
+          <ChangePasswordForm />
+        </Card>
+      ) : (
+        <Card title="Password">
+          <p className="text-body text-ink">You sign in with Google. This account has no password.</p>
+        </Card>
+      )}
       <Card title="Sessions" description="Signed in somewhere you don't recognise? Sign out everywhere, including here.">
         <SignOutEverywhereForm />
       </Card>

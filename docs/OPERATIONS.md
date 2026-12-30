@@ -320,7 +320,9 @@ Production variables/secrets used by the app:
 
 - Build-time public settings: NEXT_PUBLIC_APP_URL (must be https://verifiedproperties.co.ke),
   NEXT_PUBLIC_MAP_TOKEN, and NEXT_PUBLIC_SENTRY_DSN.
-- Database/auth: DATABASE_URL (Neon production pooled URL), BETTER_AUTH_SECRET.
+- Database/auth: DATABASE_URL (Neon production pooled URL), BETTER_AUTH_SECRET. Optional
+  GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (both Worker secrets) turn on Google sign-in; with
+  either missing the button is hidden. See "Google sign-in" below.
 - Object storage: STORAGE_S3_ENDPOINT, STORAGE_S3_REGION, STORAGE_ACCESS_KEY_ID,
   STORAGE_SECRET_ACCESS_KEY, STORAGE_PUBLIC_BUCKET, STORAGE_PRIVATE_BUCKET, and
   STORAGE_PUBLIC_BASE_URL.
@@ -336,6 +338,27 @@ DATABASE_URL_UNPOOLED, TEST_DATABASE_URL, PROD_DATABASE_URL_UNPOOLED, E2E_DATABA
 NEON_API_KEY, and E2E_NEON_* are not Worker runtime settings. Keep migration, test, reset, and
 operator credentials outside production Worker secrets. The complete development template is in
 .env.example.
+
+### Google sign-in
+
+Set up in Google Cloud Console (prompt `google-sign-in`):
+
+1. APIs & Services → **OAuth consent screen**: External, app name VerifiedPropertiesKE, authorised
+   domain `verifiedproperties.co.ke`, scopes `openid`, `email`, `profile` only. These need no
+   Google review; publish the app to **In production** once it works, or only listed test users
+   can sign in.
+2. **Credentials → OAuth client ID → Web application**. Authorised JavaScript origins:
+   `https://verifiedproperties.co.ke` and `http://localhost:3000`. Authorised redirect URIs:
+   `https://verifiedproperties.co.ke/api/auth/callback/google` and
+   `http://localhost:3000/api/auth/callback/google`.
+3. `npx wrangler secret put GOOGLE_CLIENT_ID`, `npx wrangler secret put GOOGLE_CLIENT_SECRET`,
+   then `npm run deploy:vinext`. Locally, put both in `.env.local`.
+
+How it behaves: Google only links to an existing email/password account whose email is verified.
+Otherwise the person is sent back to `/sign-in` with "An account with this email already exists"
+and keeps using their password. That stops someone pre-registering another person's address.
+While no mail is sent, most password accounts are unverified, so expect that message. New Google
+users get `buyer_tenant`, a verified email and no profile photo.
 
 ### Client IP behind Cloudflare
 
@@ -838,7 +861,8 @@ Create from `main`). "Redeploy" of an old deployment keeps its old values.
 | Sentry DSN | Sentry → Project settings → **Client Keys** → create a new key, set `NEXT_PUBLIC_SENTRY_DSN` in Vercel, deploy, then disable the old key. (A DSN can only send events; rotate it if it's being abused for spam.) |
 | Upstash Redis | Upstash → the database → **Reset password/token**. Update `UPSTASH_REDIS_REST_TOKEN` in Vercel, deploy. Until the deploy, the old token is refused and the app's rate limits fail open (logged as `[rate-limit] provider error`; Better Auth's own limiter still applies), so deploy straight away. If the variable is *removed*, production refuses rate-limited actions instead. |
 | QStash | Upstash → QStash → **Roll signing keys**: set the new `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in Vercel, deploy. Rotating `QSTASH_TOKEN` only affects `npm run jobs:schedule`. |
-| `BETTER_AUTH_SECRET` | New value, deploy. Signs everyone out; email links in flight stop working. |
+| `BETTER_AUTH_SECRET` | New value, deploy. Signs everyone out; email links in flight stop working. It also encrypts stored Google tokens; we never use them, and each Google sign-in replaces them, so nothing else breaks. |
+| `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → the VerifiedPropertiesKE OAuth client → **Add secret**. Set it with `npx wrangler secret put GOOGLE_CLIENT_SECRET`, deploy, check a Google sign-in, then disable the old secret in the console. A sign-in started before the deploy fails once and works on retry. |
 
 Never paste a secret into a chat, issue or commit. `.env` and `.env.local` are gitignored.
 

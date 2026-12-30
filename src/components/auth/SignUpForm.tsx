@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useActionState, useRef } from "react";
-import { signUpAction } from "@/app/(auth)/actions";
+import { googleSignInAction, signUpAction } from "@/app/(auth)/actions";
+import { AuthDivider } from "@/components/auth/AuthDivider";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { FormAlert } from "@/components/forms/FormAlert";
 import { PasswordInput } from "@/components/forms/PasswordInput";
 import { useFocusFirstError } from "@/components/forms/useFocusFirstError";
@@ -15,8 +17,17 @@ const INTENTS = [
   { value: "list", label: "List property" },
 ] as const;
 
-export function SignUpForm({ next, defaultIntent = "find" }: { next?: string; defaultIntent?: "find" | "list" }) {
+export function SignUpForm({
+  next,
+  defaultIntent = "find",
+  googleEnabled = false,
+}: {
+  next?: string;
+  defaultIntent?: "find" | "list";
+  googleEnabled?: boolean;
+}) {
   const [state, action, pending] = useActionState(signUpAction, INITIAL_ACTION_STATE);
+  const [googleState, googleAction, googlePending] = useActionState(googleSignInAction, INITIAL_ACTION_STATE);
   const formRef = useRef<HTMLFormElement>(null);
   useFocusFirstError(formRef, state);
   const signInHref = next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in";
@@ -25,6 +36,7 @@ export function SignUpForm({ next, defaultIntent = "find" }: { next?: string; de
   return (
     <form ref={formRef} action={action} noValidate className="flex flex-col gap-5">
       <FormAlert state={state} />
+      <FormAlert state={googleState} />
       {next && <input type="hidden" name="next" value={next} />}
       <div className="flex flex-col gap-2">
         {/* key resets the uncontrolled radios to the submitted value after an error */}
@@ -76,6 +88,12 @@ export function SignUpForm({ next, defaultIntent = "find" }: { next?: string; de
       <Button type="submit" size="lg" loading={pending} className="w-full">
         Create account
       </Button>
+      {googleEnabled && (
+        <>
+          <AuthDivider />
+          <GoogleButton formAction={googleAction} loading={googlePending} />
+        </>
+      )}
       <p className="text-body text-ink">
         Already have an account?{" "}
         <Link href={signInHref} className="font-medium text-emerald-700 underline-offset-4 hover:underline">

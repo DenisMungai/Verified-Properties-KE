@@ -189,6 +189,7 @@ const PUBLIC_ACTIONS: Record<string, { file: string; policies: string[]; why: st
   signInAction: { file: "src/app/(auth)/actions.ts", policies: ["signInPerEmail", "signInPerIp"], why: "signing in" },
   signUpAction: { file: "src/app/(auth)/actions.ts", policies: ["signUpPerIp"], why: "creating an account" },
   forgotPasswordAction: { file: "src/app/(auth)/actions.ts", policies: ["resetPerEmail", "resetPerIp"], why: "requesting a reset email" },
+  googleSignInAction: { file: "src/app/(auth)/actions.ts", policies: ["oauthStartPerIp"], why: "starting Google sign-in" },
   resetPasswordAction: { file: "src/app/(auth)/actions.ts", policies: [], why: "needs the one-time token from the reset email" },
   signOutAction: { file: "src/app/(auth)/actions.ts", policies: [], why: "ends only the caller's own session" },
   recordListingViewAction: { file: "src/app/properties/actions.ts", policies: ["listingViewPerVisitor"], why: "counts a public view, returns nothing" },

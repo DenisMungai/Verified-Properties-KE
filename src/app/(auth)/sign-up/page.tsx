@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { FormSkeleton } from "@/components/forms/FormSkeleton";
+import { isGoogleSignInEnabled } from "@/lib/auth";
 import { getCurrentUser } from "@/lib/session";
 import { DEFAULT_SIGNED_IN_PATH } from "@/lib/safe-redirect";
 import { type SearchParams, carriedNext, single } from "@/lib/search-params";
@@ -14,7 +15,13 @@ async function SignUpLoader({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const next = carriedNext(params.next);
   if (await getCurrentUser()) redirect(next ?? DEFAULT_SIGNED_IN_PATH);
-  return <SignUpForm next={next} defaultIntent={single(params.intent) === "list" ? "list" : "find"} />;
+  return (
+    <SignUpForm
+      next={next}
+      defaultIntent={single(params.intent) === "list" ? "list" : "find"}
+      googleEnabled={isGoogleSignInEnabled()}
+    />
+  );
 }
 
 export default function SignUpPage({ searchParams }: { searchParams: SearchParams }) {
