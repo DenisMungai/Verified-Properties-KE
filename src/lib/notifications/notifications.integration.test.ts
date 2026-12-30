@@ -74,6 +74,7 @@ describe.skipIf(!url)("notifications (integration)", { timeout: 120_000 }, () =>
         emails.push(message);
       },
       appUrl: "https://app.example",
+      emailReady: true,
       sms: async () => ({ status: "not_configured" }),
       payments: null,
       card: null,

@@ -207,7 +207,7 @@ describe.skipIf(!url)("Invoice cancel and delete (integration)", { timeout: 60_0
       [userId],
     );
 
-    advance(PAST_CARD_GUARD);
+    advance(60_000);
     expect(await cancelInvoice(card, userId, number)).toEqual({ ok: false, code: "in_progress" });
     advance(CARD_CANCEL_BLOCK_MINUTES * 60 * 1000);
     expect((await cancelInvoice(card, userId, number)).ok).toBe(true);

@@ -180,7 +180,7 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     expect(emails).toHaveLength(2);
     expect(emails[0].to).toBe("ui_renew@ui.test");
     expect(emails[0].subject).toContain(first.started.invoiceNumber);
-    expect(emails[0].text).toContain("Paid with: M-Pesa UIR");
+    expect(emails[0].text).toContain("Paid with: Visa •••• 4081");
     expect(emails[0].text).toContain(`https://app.example/account/billing/receipts/${first.started.invoiceNumber}`);
 
     expect(await settleCardPayment(card, first.started.paymentId, "webhook")).toEqual({ outcome: "already_confirmed" });
@@ -190,7 +190,10 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
   it("records a failed receipt, never sends it twice, and the notifications job retries it (S16)", async () => {
     const userId = await insertUser("ui_receipt_retry");
     failEmails = 1;
+    // The receipt fails at this instant; pay() then jumps 16 minutes, past the 10-minute retry backoff.
+    const failedAt = clock;
     const { started, outcome } = await pay(userId, "t_ui_starter", 1000);
+    clock = new Date(failedAt.getTime() + 5 * 60_000);
     // The payment is confirmed even though the receipt email failed.
     expect(outcome).toMatchObject({ outcome: "confirmed" });
     expect(emails).toHaveLength(0);
@@ -205,7 +208,14 @@ describe.skipIf(!url)("Billing UI flows (integration)", { timeout: 60_000 }, () 
     expect(await sendPaymentReceipt(card, started.paymentId)).toBe(0);
     expect(emails).toHaveLength(0);
 
-    const jobDeps = { ...card, sms: async () => ({ status: "not_configured" }), payments: null, card: null, storage: null } as unknown as JobDeps;
+    const jobDeps = {
+      ...card,
+      emailReady: true,
+      sms: async () => ({ status: "not_configured" }),
+      payments: null,
+      card: null,
+      storage: null,
+    } as unknown as JobDeps;
     // Not before the 10-minute backoff.
     expect((await runNotifications(jobDeps)).counts.retriesDue ?? 0).toBe(0);
     clock = new Date(clock.getTime() + 11 * 60_000);
