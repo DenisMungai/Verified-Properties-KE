@@ -27,6 +27,7 @@ Have these open or to hand:
 - [ ] `https://verifiedproperties.co.ke/admin/billing` signed in as your admin account.
 - [ ] Your phone for M-Pesa, with at least KES 1 (plus a card if you want to test one too).
 - [ ] A second email or Google account for a fresh test lister (step 6 and 7).
+- [ ] Neon console (project `falling-sky-58396938`) and Resend → **Webhooks**, for step 4a.
 - [ ] A terminal in the project folder for the Worker log (Claude can run it):
       `npx wrangler tail verified-properties-ke`
 
@@ -103,9 +104,11 @@ its own prompt and your decision.
 select count(*) from drizzle.__drizzle_migrations;
 ```
 
-**Pass:** `16` (the repo has `0000` to `0015`). `15` means `0015_search_trigram_indexes` is still
-missing: an index swap that nothing depends on. Note it and carry on; apply it later with the
-guarded production migration command.
+**Pass:** `16`. The repo has 17 migrations, `0000` to `0016`. `0016_worried_warlock` (the
+`email_events` table) was written on 31 December, while production was down, so it can't be there
+yet. Step 4a applies it. `15` means `0015_search_trigram_indexes` is missing too. That's an index
+swap that nothing depends on, and step 4a applies it along with `0016`. Any other number: stop and
+bring it to a Claude session.
 
 **3c. What do the plans cost?**
 
@@ -132,6 +135,60 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H "content-type: application/j
 **If it fails:** stop. Check the `PAYSTACK_SECRET_KEY` secret on the Worker.
 
 **Result:** ______
+
+## 4a. Migration 0016, then ship the email webhooks
+
+**Who:** You run the migration and set the secret. Claude checks, and pushes when you say so.
+
+Commit `7702c741` (Resend bounce and complaint webhooks) is on `main` locally but not pushed. The
+new `email_delivery` health check reads the `email_events` table on every run. If the code goes
+live before production has that table, `/api/health/ops/<token>` reports `database: fail` and
+UptimeRobot alerts for nothing. So the order is: migrate, create the webhook and its secret, then
+push. A push to `main` deploys the Worker.
+
+**Do:**
+1. Neon console → project `falling-sky-58396938` → branch `production` → **Connect**. Copy the
+   **direct** connection string: pooling off, host `ep-summer-morning-b9otl4v9`, no `-pooler`. If
+   the host is anything else, stop: it isn't production.
+2. In a PowerShell terminal in the project folder, set it for this one command only (the
+   process env beats `.env`, so no file changes):
+
+   ```powershell
+   $env:DATABASE_URL_UNPOOLED = "<production direct string>"; npm run db:migrate; Remove-Item Env:DATABASE_URL_UNPOOLED
+   ```
+
+   Don't paste the string into a Claude session.
+3. Claude checks (read-only): `select count(*) from drizzle.__drizzle_migrations;` gives `17`,
+   and `select to_regclass('public.email_events');` gives `email_events`.
+4. Resend → **Webhooks** → **Add endpoint**: URL
+   `https://verifiedproperties.co.ke/api/email/webhook`, events **email.bounced** and
+   **email.complained** → create → copy the signing secret (`whsec_…`).
+5. `npx wrangler secret put RESEND_WEBHOOK_SECRET --name verified-properties-ke`, then paste the
+   secret.
+6. Tell Claude to push `main`. Workers & Pages → `verified-properties-ke` → **Deployments** shows
+   the new commit within a few minutes.
+7. Re-run the step 1 request: every check is `ok`, `email_delivery` included.
+8. Optional: Claude sends one email (Resend connector) from `no-reply@verifiedproperties.co.ke` to
+   `bounced@resend.dev`. That's Resend's bounce simulator, and it doesn't hurt the domain's
+   reputation. Within a minute,
+   Resend → Webhooks → the endpoint shows a **200** delivery, the Worker log shows
+   `[email] bounce type=Permanent …`, and Claude finds one row in `email_events`. One bounce
+   doesn't fail the check (it fails at three in three hours). Skip the complaint simulator today:
+   one complaint turns `email_delivery` red for about 3 hours, and that would hide a real alert
+   during the run.
+
+**If it fails:**
+- The migration errors: don't push. Bring the output to a Claude session. The other steps don't
+  depend on this one, so carry on from step 5.
+- `email_delivery: fail` after the push with no simulator sent: bring the body to a Claude
+  session.
+- The endpoint shows 401s: `RESEND_WEBHOOK_SECRET` doesn't match the endpoint's signing secret.
+  Set it again from step 5.
+- The endpoint shows 404s: the Worker is missing `RESEND_WEBHOOK_SECRET` (or the Resend API key).
+  Do step 5.
+
+**Result:** Migrations ______ Webhook endpoint created: yes / no Pushed: yes / no
+`email_delivery` ok: yes / no
 
 ## 5. A real photo upload on the live site
 
@@ -281,6 +338,7 @@ early on 2 January.
 | 9 | Nightly reconciliation running and checked |
 | 5 | Image constraints: "one real photo upload on the Worker after the reset" |
 | 5a | Email verification and password reset configured |
+| 4a | Monitoring and alerts live: drop "Email delivery is not monitored" |
 
 **Still blocking a public launch after today:**
 
