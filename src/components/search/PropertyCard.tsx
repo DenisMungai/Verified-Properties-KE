@@ -21,7 +21,7 @@ export type PropertyCardData = Omit<PublicListingCard, "coverKey" | "listerAvata
 const SPLIT_IMAGE_SIZES = "(max-width: 480px) 45vw,";
 
 /** `sizes` for the 1 / 2 / 3-column card grids inside the 1440px shell. */
-export const CARD_IMAGE_SIZES = `${SPLIT_IMAGE_SIZES} (min-width: 1280px) 440px, (min-width: 640px) 50vw, 100vw`;
+const CARD_IMAGE_SIZES = `${SPLIT_IMAGE_SIZES} (min-width: 1280px) 440px, (min-width: 640px) 50vw, 100vw`;
 
 /**
  * The card grid: one column on phones, 2 from sm, 3 from xl. The cards have no frame, so rows sit
@@ -200,7 +200,7 @@ export function PropertyCard({
 }
 
 /** Matches the card (stacked, or the ≤480px split card), so streamed results don't shift the page. */
-export function PropertyCardSkeleton() {
+function PropertyCardSkeleton() {
   return (
     <div className={`flex flex-col ${SPLIT_CARD}`}>
       <Skeleton className={`aspect-[20/19] rounded-xl ${SPLIT_MEDIA} max-[480px]:aspect-auto`} />

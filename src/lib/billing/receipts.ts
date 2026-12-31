@@ -18,7 +18,7 @@ import { receiptPath } from "./receipt-path";
 
 const CARD_BRANDS: Record<string, string> = { visa: "Visa", mastercard: "Mastercard", verve: "Verve", "american express": "Amex" };
 
-export function cardBrandLabel(brand: string | null): string {
+function cardBrandLabel(brand: string | null): string {
   if (!brand) return "Card";
   return CARD_BRANDS[brand.trim().toLowerCase()] ?? brand.trim();
 }

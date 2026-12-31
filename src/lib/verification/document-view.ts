@@ -17,7 +17,7 @@ export type DocumentViewDeps = Pick<ListerDeps, "db" | "withTransaction"> & { pr
 export type DocumentViewer = Pick<CurrentUser, "id" | "emailVerified" | "roles">;
 export type DocumentViewResult = { ok: true; url: string } | { ok: false; code: "not_found" | "unavailable" };
 
-export const DOCUMENT_LINK_SECONDS = 60;
+const DOCUMENT_LINK_SECONDS = 60;
 
 export async function openDocumentForAdmin(
   deps: DocumentViewDeps,

@@ -1,8 +1,9 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
 import { errorName } from "@/lib/log";
-import { ALERT_DELAY_MIN, MINUTE_MS } from "@/lib/notifications/constants";
+import { ALERT_DELAY_MIN } from "@/lib/notifications/constants";
 import type { JobName } from "./types";
+import { MINUTE_MS } from "@/lib/time";
 
 /**
  * Wake gate for the polling jobs (prompt `jobs-redis-wake-gate`).
@@ -30,7 +31,7 @@ import type { JobName } from "./types";
  * Neon wake window in that hour, when :00 is already one.
  */
 
-export const GATED_JOBS = ["notifications", "payment-checks"] as const satisfies readonly JobName[];
+const GATED_JOBS = ["notifications", "payment-checks"] as const satisfies readonly JobName[];
 
 export type GatedJob = (typeof GATED_JOBS)[number];
 
@@ -46,7 +47,7 @@ export const WAKE_FLOOR_MIN = 60;
  * that slot: covers QStash delivery jitter and retries, and stays under half the 30-minute tick
  * spacing so a :30 tick can never pass for the next slot's :00.
  */
-export const FLOOR_SLACK_MIN = 5;
+const FLOOR_SLACK_MIN = 5;
 
 if (FLOOR_SLACK_MIN <= 0 || FLOOR_SLACK_MIN * 2 >= WAKE_FLOOR_MIN) {
   throw new Error("FLOOR_SLACK_MIN must be positive and under half of WAKE_FLOOR_MIN");
@@ -68,7 +69,7 @@ export function floorDue(ranAt: number | null, now: number): boolean {
 /** Nothing in Redis outlives this, so a stale marker can't pin the gate open forever. */
 const KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
 
-export interface WakeDecision {
+interface WakeDecision {
   run: boolean;
   /** The marker read at decision time, so `settle` can leave a producer's mid-run write alone. */
   marker: string | null;
@@ -230,12 +231,12 @@ export async function scheduleMessageAlertWake(now: Date, wakeGate: WakeGate = g
 }
 
 /**
- * How soon a fresh payment could need checking: the earliest of the job's own thresholds
- * (`STK_SETTLE_AFTER_MS`). Those live in `payment-checks.ts`, which imports the M-Pesa and card
- * settle paths, so the producers use this instead of closing an import cycle. Arming the gate
- * earlier than strictly needed is always safe — the job re-settles from the database.
+ * How soon a fresh payment could need checking. Earlier than the job's own threshold
+ * (`CARD_VERIFY_AFTER_MS` in `payment-checks.ts`, which imports the card settle path, so the
+ * producers use this instead of closing an import cycle). Arming the gate earlier than strictly
+ * needed is always safe: the job re-settles from the database.
  */
-export const PAYMENT_CHECK_WAKE_MS = 2 * MINUTE_MS;
+const PAYMENT_CHECK_WAKE_MS = 2 * MINUTE_MS;
 
 /** A new pending payment needs checking from `now + PAYMENT_CHECK_WAKE_MS` onward. */
 export async function schedulePaymentCheckWake(now: Date, wakeGate?: WakeGate): Promise<void> {

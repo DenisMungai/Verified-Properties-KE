@@ -1,6 +1,7 @@
 import { formatNairobiDate } from "@/lib/format";
-import { BILLING_PERIOD_DAYS, DAY_MS, PAID_SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./constants";
+import { BILLING_PERIOD_DAYS, PAID_SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./constants";
 import { graceEndsAt, nextPeriod, subscriptionPhase, type SubscriptionTiming } from "./periods";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Plan changes (prompt S6 decisions 1–3). Pure: callers load the rows and pass `now`.

@@ -18,8 +18,8 @@ import { JOB_INTERVAL_MS, JOB_SCHEDULES } from "@/lib/jobs/schedules";
 import { JOB_NAMES } from "@/lib/jobs/types";
 import { ADMIN_ROLES } from "@/lib/roles";
 import { requireRole } from "@/lib/session";
+import { DAY_MS } from "@/lib/time";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const LIST_LIMIT = 50;
 
 function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {

@@ -67,8 +67,6 @@ export function StyleguideDemo() {
                 Stored (E.164)
               </dt>
               <dd className="tabular">{result.e164}</dd>
-              <dt className="pl-[22px] font-medium text-success">M-Pesa (Daraja)</dt>
-              <dd className="tabular">{result.daraja}</dd>
             </dl>
           )}
         </div>

@@ -4,10 +4,10 @@ import { Chip } from "@/components/ui";
 import { activeFilters, clearFiltersHref, type SearchFilters } from "@/lib/search/params";
 import { SortSelect } from "./SortSelect";
 
-export const HOW_RANKING_WORKS_HREF = "/how-it-works#ranking";
+const HOW_RANKING_WORKS_HREF = "/how-it-works#ranking";
 
 /** The disclosure under every results header (plan v2.0 §5 "Disclosure"; prompt S7 decision 8). */
-export function RankingDisclosure() {
+function RankingDisclosure() {
   return (
     <p className="text-micro text-slate-600 md:text-small">
       Verified listers appear first. Verification is a paid service that includes an identity and business check.{" "}

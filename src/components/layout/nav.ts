@@ -14,7 +14,7 @@ export interface AccountLink {
   badge?: boolean;
 }
 
-export const MESSAGES_HREF = "/account/messages";
+const MESSAGES_HREF = "/account/messages";
 
 /** Public navigation. Only pages that exist are listed (no dead links, plan §12). */
 export const MAIN_NAV = [

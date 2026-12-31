@@ -14,8 +14,6 @@ import {
   ALERT_DELAY_MIN,
   ALERT_MAX_AGE_H,
   EMAIL_UNAVAILABLE_WAKE_MIN,
-  HOUR_MS,
-  MINUTE_MS,
   RETRY_BATCH,
   type DeliveryOutcome,
 } from "@/lib/notifications/constants";
@@ -23,6 +21,7 @@ import { alertKey, deliverMessageAlert } from "@/lib/notifications/message-alert
 import { EmailGate } from "./claimed-send";
 import { Counter } from "./counter";
 import type { JobDeps, JobResult } from "./types";
+import { MINUTE_MS, HOUR_MS } from "@/lib/time";
 
 /**
  * Every 5 minutes (prompt S16 decisions 1–5): email new-message alerts for unread streaks that are

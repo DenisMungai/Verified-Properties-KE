@@ -6,6 +6,7 @@ import { conversations, listerProfiles, messageModerationLog, messageReports, me
 import type { MessageReportInput } from "@/lib/validation/messaging";
 import { participant } from "./messaging";
 import { OPEN_REPORT_STATUSES } from "./reports";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Message reports and moderator access (prompt S15 decisions 12 and 13). Recipients report a
@@ -18,13 +19,11 @@ const m = messages;
 const r = messageReports;
 const log = messageModerationLog;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** A resolved report still opens its conversation for this long (follow-ups, appeals). */
-export const RESOLVED_ACCESS_DAYS = 30;
+const RESOLVED_ACCESS_DAYS = 30;
 const EXCERPT_LENGTH = 140;
 
-export type MessageLogAction = "view_conversation" | "dismiss_report" | "remove_message" | "close_conversation";
+type MessageLogAction = "view_conversation" | "dismiss_report" | "remove_message" | "close_conversation";
 
 /* -------------------------------------------------------------------------- */
 /* Reporting                                                                  */
@@ -43,7 +42,7 @@ export async function reportMessage(
   input: MessageReportInput,
   now = new Date(),
 ): Promise<MessageReportResult> {
-  if (!UUID.test(messageId)) return { ok: false, reason: "not_found" };
+  if (!isUuid(messageId)) return { ok: false, reason: "not_found" };
   const [message] = await tx
     .select({ conversationId: m.conversationId, senderUserId: m.senderUserId })
     .from(m)
@@ -110,7 +109,7 @@ const listerUser = alias(users, "lister_user");
  * `view_conversation` log row, so callers must only call it for a real page view.
  */
 export async function getReportedThread(tx: DbExecutor, adminId: string, reportId: string, now = new Date()) {
-  if (!UUID.test(reportId)) return null;
+  if (!isUuid(reportId)) return null;
   const since = new Date(now.getTime() - RESOLVED_ACCESS_DAYS * 24 * 60 * 60 * 1000);
   const [report] = await tx
     .select({
@@ -171,7 +170,7 @@ export type ReportedThread = NonNullable<Awaited<ReturnType<typeof getReportedTh
 export type MessageDecisionResult = { ok: true } | { ok: false; reason: "not_found" | "conflict" };
 
 async function lockReport(tx: DbExecutor, reportId: string) {
-  if (!UUID.test(reportId)) return null;
+  if (!isUuid(reportId)) return null;
   const [row] = await tx
     .select({ status: r.status, messageId: r.messageId, conversationId: r.conversationId })
     .from(r)

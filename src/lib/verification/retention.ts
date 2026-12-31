@@ -1,4 +1,5 @@
 import type { VerificationStatus } from "./rules";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Document retention (prompt S13 decision 7, the "balanced" policy). Pure and client-safe so the
@@ -19,7 +20,6 @@ export const RETENTION_NOTICE =
   `We delete your documents ${RETENTION_DAYS_AFTER_END} days after your review ends or is declined ` +
   `(${RETENTION_MONTHS_AFTER_SUSPENSION} months if verification is suspended).`;
 
-const DAY = 24 * 60 * 60 * 1000;
 
 export interface RetentionFacts {
   status: VerificationStatus;
@@ -31,9 +31,9 @@ export interface RetentionFacts {
 export function purgeDueAt(facts: RetentionFacts): Date | null {
   switch (facts.status) {
     case "expired":
-      return facts.endedAt ? new Date(facts.endedAt.getTime() + RETENTION_DAYS_AFTER_END * DAY) : null;
+      return facts.endedAt ? new Date(facts.endedAt.getTime() + RETENTION_DAYS_AFTER_END * DAY_MS) : null;
     case "rejected":
-      return facts.decidedAt ? new Date(facts.decidedAt.getTime() + RETENTION_DAYS_AFTER_REJECTION * DAY) : null;
+      return facts.decidedAt ? new Date(facts.decidedAt.getTime() + RETENTION_DAYS_AFTER_REJECTION * DAY_MS) : null;
     case "suspended": {
       if (!facts.decidedAt) return null;
       const due = new Date(facts.decidedAt);

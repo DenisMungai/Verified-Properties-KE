@@ -10,11 +10,10 @@ import { runRenewalReminders } from "./renewal-reminders";
 import { runReviewReminders } from "./review-reminders";
 import { runStorageCleanup } from "./storage-cleanup";
 import { runVerificationLifecycle } from "./verification-lifecycle";
-import { JOB_SCHEDULES } from "./schedules";
 import type { JobDeps, JobName, JobRun, JobSummary } from "./types";
 
 /** Every job, by name. The route and `jobs:run` both go through `runJob`, so they can't drift. */
-export const JOBS: Record<JobName, JobRun> = {
+const JOBS: Record<JobName, JobRun> = {
   "grace-expiry": runGraceExpiry,
   "plan-changes": runPlanChanges,
   "renewal-reminders": runRenewalReminders,
@@ -25,8 +24,6 @@ export const JOBS: Record<JobName, JobRun> = {
   notifications: runNotifications,
   "review-reminders": runReviewReminders,
 };
-
-export { JOB_SCHEDULES };
 
 /** Best-effort run recording (prompt S16 decision 8): a failure is logged and never stops the job. */
 async function recordStart(deps: JobDeps, name: JobName): Promise<string | null> {

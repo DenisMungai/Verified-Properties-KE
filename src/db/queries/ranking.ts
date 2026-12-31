@@ -86,7 +86,7 @@ export function verifiedTierOrderBy(seed: string): SQL {
 }
 
 /** Recommended before the cap: verified tier first (rotated), then everyone else by score. */
-export function recommendedOrderBy(seed: string): SQL {
+function recommendedOrderBy(seed: string): SQL {
   return sql`verified desc,
     case when verified then floor(score / ${num(SCORE_BUCKET)}) end desc,
     case when verified then ${rotationKey(seed)} end,

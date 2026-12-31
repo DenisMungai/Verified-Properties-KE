@@ -12,9 +12,9 @@ import { z } from "zod";
 import { WORK_DIR } from "./config";
 import type { AutocompleteOutcome, GeocodeOutcome, ReferencePoint } from "./types";
 
-export const OUTCOMES_FILE = path.join(WORK_DIR, "outcomes.json");
+const OUTCOMES_FILE = path.join(WORK_DIR, "outcomes.json");
 export const TILES_DIR = path.join(WORK_DIR, "tiles");
-export const REFERENCE_FILE = path.join("scripts", "lib", "maps-test", "reference-points.json");
+const REFERENCE_FILE = path.join("scripts", "lib", "maps-test", "reference-points.json");
 
 export type AutocompleteApi = "google" | "mapbox-searchbox" | "mapbox-geocoding";
 export const AUTOCOMPLETE_APIS: readonly AutocompleteApi[] = ["google", "mapbox-searchbox", "mapbox-geocoding"];
@@ -44,7 +44,7 @@ export function saveOutcomes(store: OutcomeStore): void {
 }
 
 /** Outcome keys never contain secrets. A geocode key includes the reference point (A2). */
-export function referenceKey(ref: ReferencePoint | undefined): string {
+function referenceKey(ref: ReferencePoint | undefined): string {
   if (!ref || ref.lat === null || ref.lng === null) return "noref";
   return `${ref.lat.toFixed(6)},${ref.lng.toFixed(6)}`;
 }

@@ -23,6 +23,8 @@ import {
   type PhotoSummary,
 } from "@/lib/validation/listing";
 import { getListingPool, getPublishEntitlement, isListerVerified, type ListingPool } from "./billing";
+import { listingContentColumns } from "./listing-columns";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Lister-side listing data (plan v2.0 §9; prompt S3). The only access rule is `manageableBy`:
@@ -38,8 +40,6 @@ export function manageableBy(userId: string): SQL {
   ))`;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Columns the editor (and the admin review page) uses. Deliberately excludes exact_* and the public map point. */
 export const editorColumns = {
   id: p.id,
@@ -47,25 +47,7 @@ export const editorColumns = {
   ownerUserId: p.ownerUserId,
   agencyId: p.agencyId,
   status: p.status,
-  title: p.title,
-  description: p.description,
-  listingType: p.listingType,
-  category: p.category,
-  subtype: p.subtype,
-  priceKes: p.priceKes,
-  rentPeriod: p.rentPeriod,
-  bedrooms: p.bedrooms,
-  bathrooms: p.bathrooms,
-  areaSqm: p.areaSqm,
-  landSize: p.landSize,
-  landSizeUnit: p.landSizeUnit,
-  furnished: p.furnished,
-  parkingSpaces: p.parkingSpaces,
-  amenities: p.amenities,
-  zoningNotes: p.zoningNotes,
-  county: p.county,
-  town: p.town,
-  neighbourhood: p.neighbourhood,
+  ...listingContentColumns,
   mapUrl: p.mapUrl,
   rejectionReason: p.rejectionReason,
   publishedAt: p.publishedAt,
@@ -125,7 +107,7 @@ export async function getManageableListing(
   id: string,
   { forUpdate = false }: { forUpdate?: boolean } = {},
 ): Promise<EditableListing | null> {
-  if (!UUID.test(id)) return null;
+  if (!isUuid(id)) return null;
   const query = db
     .select(editorColumns)
     .from(p)

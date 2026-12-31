@@ -21,7 +21,7 @@ export type StartCardResult =
   | { ok: true; paymentId: string; invoiceNumber: string; authorizationUrl: string; kind: PlanChangeKind }
   | { ok: false; code: StartCardCode; message: string };
 
-export const PAYMENT_UNAVAILABLE_MESSAGE = "Payments are unavailable right now. Try again in a few minutes.";
+const PAYMENT_UNAVAILABLE_MESSAGE = "Payments are unavailable right now. Try again in a few minutes.";
 
 const MESSAGES: Record<Exclude<StartCardCode, "rate_limited">, string> = {
   ...PURCHASE_MESSAGES,

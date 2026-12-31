@@ -8,8 +8,8 @@ import { optionalGoogleMapsUrl } from "@/lib/listings/map-link";
 
 export const AGENCY_NAME_MAX = 80;
 export const AGENCY_DESCRIPTION_MAX = 1000;
-export const AGENCY_WEBSITE_MAX = 200;
-export const AGENCY_ROLES = ["admin", "member"] as const;
+const AGENCY_WEBSITE_MAX = 200;
+const AGENCY_ROLES = ["admin", "member"] as const;
 export type AgencyRole = (typeof AGENCY_ROLES)[number];
 
 const name = z
@@ -59,7 +59,7 @@ export type CreateAgencyInput = z.infer<typeof createAgencySchema>;
 export const agencyDetailsSchema = z.object({ name, description, website, officeMapUrl: optionalGoogleMapsUrl });
 export type AgencyDetailsInput = z.infer<typeof agencyDetailsSchema>;
 
-export const agencyRoleSchema = z.enum(AGENCY_ROLES, { error: "Choose admin or member." });
+const agencyRoleSchema = z.enum(AGENCY_ROLES, { error: "Choose admin or member." });
 
 export const inviteSchema = z.object({
   email: z

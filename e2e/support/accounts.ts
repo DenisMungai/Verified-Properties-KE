@@ -62,15 +62,6 @@ export async function signUpAndConfirm(
   await page.goto(link);
 }
 
-export async function signIn(page: Page, email: string, next?: string): Promise<void> {
-  await gotoReady(page, next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in");
-  const form = page.locator("main form");
-  await form.getByRole("textbox", { name: "Email address" }).fill(email);
-  await form.getByRole("textbox", { name: "Password", exact: true }).fill(PASSWORD);
-  await form.getByRole("button", { name: /log in|sign in/i }).click();
-  await expect(page).not.toHaveURL(/\/sign-in/);
-}
-
 /**
  * Onboarding after a "list" sign-up: lister type, display name and phone, then on to the account.
  * Waits for the streamed form first (the page shows a skeleton while it loads).

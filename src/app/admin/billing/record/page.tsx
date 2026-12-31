@@ -1,12 +1,11 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
 import { recordPaybillAction } from "@/app/admin/billing/actions";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { AdminActionForm } from "@/components/admin/billing/AdminActionForm";
 import { Skeleton } from "@/components/ui";
 import { ADMIN_ROLES } from "@/lib/roles";
 import { requireRole } from "@/lib/session";
+import { BackLink } from "@/components/admin/BackLink";
 
 /**
  * Money on the M-Pesa statement with no callback (prompt S10 decision 9). When a callback did
@@ -38,10 +37,7 @@ export default function RecordPaybillPage() {
     <Suspense fallback={<Skeleton className="h-96" />}>
       <AdminGate roles={ADMIN_ROLES} next="/admin/billing/record">
         <div className="flex flex-col gap-6">
-          <Link href="/admin/billing" className="-my-3 inline-flex min-h-control items-center gap-1 self-start text-small font-medium text-emerald-700 hover:underline">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Back to billing
-          </Link>
+          <BackLink href="/admin/billing">Back to billing</BackLink>
           <h1 className="text-display-sm">Record a Paybill payment</h1>
           <Suspense fallback={<Skeleton className="h-96" />}>
             <RecordForm />

@@ -14,7 +14,7 @@ export interface SmsMessage {
   text: string;
 }
 
-export type SmsResult = { status: "sent" } | { status: "not_configured" } | { status: "failed"; error: string };
+type SmsResult = { status: "sent" } | { status: "not_configured" } | { status: "failed"; error: string };
 
 export type SmsTransport = (message: SmsMessage) => Promise<SmsResult>;
 

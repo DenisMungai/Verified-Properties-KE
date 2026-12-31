@@ -10,8 +10,8 @@ import { REMINDER_MAX_ATTEMPTS } from "./jobs";
  * reminder is better than a duplicate.
  */
 
-export type ReminderKind = "5d" | "1d";
-export type ReminderChannel = "email" | "sms";
+type ReminderKind = "5d" | "1d";
+type ReminderChannel = "email" | "sms";
 export type ReminderStatus = "sent" | "failed" | "skipped";
 
 export interface ReminderKey {

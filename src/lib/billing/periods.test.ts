@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS } from "./constants";
+import { DAY_MS } from "@/lib/time";
 import { graceEndsAt, nextPeriod, subscriptionPhase, type SubscriptionTiming } from "./periods";
 
 const at = (iso: string) => new Date(iso);

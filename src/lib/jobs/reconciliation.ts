@@ -11,7 +11,7 @@ import {
   unmatchedPaybill,
   type CheckResult,
 } from "@/db/queries/reconciliation";
-import { DAY_MS } from "@/lib/billing/constants";
+import { DAY_MS } from "@/lib/time";
 import type { JobDeps, JobResult } from "./types";
 
 /**
@@ -22,7 +22,7 @@ import type { JobDeps, JobResult } from "./types";
  * own settlement report.
  */
 
-export const RECONCILIATION_WINDOW_DAYS = 35;
+const RECONCILIATION_WINDOW_DAYS = 35;
 const STUCK_AFTER_MS = DAY_MS;
 /** Nairobi is UTC+3 all year (no daylight saving). */
 const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
@@ -33,7 +33,7 @@ export function startOfNairobiDay(at: Date): Date {
   return new Date(local - (((local % DAY_MS) + DAY_MS) % DAY_MS) - NAIROBI_OFFSET_MS);
 }
 
-export const CHECK_NAMES = [
+const CHECK_NAMES = [
   "paid_without_payment",
   "multiple_payments",
   "amount_mismatch",
@@ -42,7 +42,7 @@ export const CHECK_NAMES = [
   "flagged_open",
   "stuck_pending",
 ] as const;
-export type CheckName = (typeof CHECK_NAMES)[number];
+type CheckName = (typeof CHECK_NAMES)[number];
 
 export async function runReconciliation(deps: JobDeps): Promise<JobResult> {
   const now = deps.now();

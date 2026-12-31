@@ -41,9 +41,9 @@ export interface ListerDeps {
   privateStore: ObjectStore;
 }
 
-export type ListerRefusal = "no_request" | "not_accepting" | "too_many" | "missing_documents" | "invalid_upload" | "not_found";
+type ListerRefusal = "no_request" | "not_accepting" | "too_many" | "missing_documents" | "invalid_upload" | "not_found";
 
-export const LISTER_MESSAGES: Record<ListerRefusal, string> = {
+const LISTER_MESSAGES: Record<ListerRefusal, string> = {
   no_request: "There's no verification waiting for documents. Start or pay for verification first.",
   not_accepting: "This verification isn't taking documents right now.",
   too_many: DOCUMENT_REJECT_MESSAGES.perType,

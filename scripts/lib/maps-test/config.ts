@@ -60,7 +60,7 @@ export interface PriceSource {
   note?: string;
 }
 
-export const PRICING_CHECKED = "2026-11-10";
+const PRICING_CHECKED = "2026-11-10";
 
 export const GOOGLE_PRICING_SOURCE: PriceSource = {
   url: "https://developers.google.com/maps/billing-and-pricing/pricing",

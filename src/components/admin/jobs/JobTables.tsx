@@ -23,7 +23,7 @@ function When({ at, now }: { at: Date; now: Date }) {
   );
 }
 
-export function RunStatusBadge({ badge }: { badge: RunBadge }) {
+function RunStatusBadge({ badge }: { badge: RunBadge }) {
   return <Badge tone={RUN_BADGES[badge].tone}>{RUN_BADGES[badge].label}</Badge>;
 }
 

@@ -44,7 +44,7 @@ export async function getListingPool(db: DbExecutor, userId: string): Promise<Li
  * The plan in force at `now` (prompt S6 decision 3): a scheduled downgrade takes over at its change
  * date without waiting for a job to rewrite `plan_id`.
  */
-export function effectivePlanIdAt(now: Date) {
+function effectivePlanIdAt(now: Date) {
   return sql`case when ${subscriptions.scheduledChangeAt} <= ${now.toISOString()}::timestamptz
     then ${subscriptions.scheduledPlanId} else ${subscriptions.planId} end`;
 }

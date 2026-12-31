@@ -5,8 +5,8 @@ import { dayLabel, formatNairobiTime } from "@/lib/messaging/format";
 import { nairobiDay } from "@/lib/stats/engagement";
 import { hasLink } from "@/lib/validation/messaging";
 
-export const REMOVED_TEXT = "This message was removed by a moderator.";
-export const LINK_WARNING = "Be careful with links. Never send a deposit or your M-Pesa PIN before viewing.";
+const REMOVED_TEXT = "This message was removed by a moderator.";
+const LINK_WARNING = "Be careful with links. Never send a deposit or your M-Pesa PIN before viewing.";
 
 export interface BubbleMessage {
   id: string;

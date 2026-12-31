@@ -10,13 +10,14 @@ import { Button, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
 import { getBillingOverview, listInvoices, type BillingOverview } from "@/db/queries/billing-page";
 import type { ActionState } from "@/lib/action-state";
-import { DAY_MS, GRACE_DAYS } from "@/lib/billing/constants";
+import { GRACE_DAYS } from "@/lib/billing/constants";
 import { listingsUsingSlots } from "@/lib/billing/plan-schedule";
 import { formatNairobiDate } from "@/lib/format";
 import { single, type SearchParams } from "@/lib/search-params";
 import { loadListerVerification } from "@/lib/verification/load";
 import { requireLister } from "../listings/guard";
 import { cancelScheduledChangeAction } from "./actions";
+import { DAY_MS } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Subscription & billing" };
 

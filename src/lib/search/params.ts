@@ -29,8 +29,8 @@ export const PAGE_SIZE = 12;
 export const MAX_PAGE = 500;
 export const Q_MAX = 80;
 /** Bedrooms and bathrooms mean "N or more". */
-export const MIN_ROOMS = 1;
-export const MAX_ROOMS = 5;
+const MIN_ROOMS = 1;
+const MAX_ROOMS = 5;
 
 export const PRICE_ORDER_ERROR = "Minimum price can't be higher than the maximum.";
 

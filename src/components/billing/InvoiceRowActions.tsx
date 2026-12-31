@@ -28,7 +28,7 @@ const ACTIONS = {
 >;
 
 /** Which action an invoice offers its manager: cancel while open, delete once void and never paid. */
-export function invoiceAction(row: InvoiceRow): keyof typeof ACTIONS | null {
+function invoiceAction(row: InvoiceRow): keyof typeof ACTIONS | null {
   if (row.status === "open") return "cancel";
   if (row.status === "void" && !row.hasMoney) return "delete";
   return null;

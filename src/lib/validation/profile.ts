@@ -1,37 +1,9 @@
 import { z } from "zod";
 import { LISTER_TYPES } from "@/lib/roles";
-import { normalizeKenyanPhone } from "@/lib/kenya";
+import { MOBILE_ERROR, optionalKenyanPhone, requiredKenyanPhone, resolveWhatsapp } from "./phone";
 
-const MOBILE_ERROR = "Enter a Kenyan mobile number, for example 0712 345 678.";
-
-/** A required Kenyan mobile number, stored as E.164. */
-const kenyanMobile = (missing: string) =>
-  z
-    .string()
-    .trim()
-    .min(1, { error: missing })
-    .transform((value, ctx) => {
-      const normalized = normalizeKenyanPhone(value);
-      if (!normalized) {
-        ctx.addIssue({ code: "custom", message: MOBILE_ERROR });
-        return z.NEVER;
-      }
-      return normalized.e164;
-    });
-
-/** An optional Kenyan mobile number: blank becomes null, anything else must normalise. */
-export const optionalKenyanMobile = z
-  .string()
-  .trim()
-  .transform((value, ctx) => {
-    if (value === "") return null;
-    const normalized = normalizeKenyanPhone(value);
-    if (!normalized) {
-      ctx.addIssue({ code: "custom", message: MOBILE_ERROR });
-      return z.NEVER;
-    }
-    return normalized.e164;
-  });
+/** An optional Kenyan mobile number a lister publishes: blank becomes null. */
+export const optionalKenyanMobile = optionalKenyanPhone(MOBILE_ERROR);
 
 /** An optional public email: blank becomes null. */
 export const optionalPublicEmail = z
@@ -42,7 +14,7 @@ export const optionalPublicEmail = z
   .pipe(z.union([z.null(), z.email({ error: "Enter a valid email address, or leave it blank." })]));
 
 /** A checkbox: present ("on") when ticked, absent otherwise. */
-const checkbox = z
+export const checkbox = z
   .string()
   .optional()
   .transform((value) => value === "on");
@@ -66,21 +38,16 @@ export const listerProfileSchema = z
       .trim()
       .min(2, { error: "Enter the name buyers will see." })
       .max(80, { error: "Use at most 80 characters." }),
-    phone: kenyanMobile("Enter a phone number buyers can call."),
+    phone: requiredKenyanPhone("Enter a phone number buyers can call."),
     /** Ticked: WhatsApp uses the phone number and the WhatsApp field is ignored, valid or not. */
     whatsappSameAsPhone: checkbox,
     whatsapp: z.string().optional(),
     publicEmail: optionalPublicEmail,
     bio: optionalText(600, "Use at most 600 characters."),
   })
-  .transform(({ whatsappSameAsPhone, whatsapp, ...rest }, ctx) => {
-    if (whatsappSameAsPhone) return { ...rest, whatsapp: rest.phone };
-    const parsed = optionalKenyanMobile.safeParse(whatsapp ?? "");
-    if (!parsed.success) {
-      ctx.addIssue({ code: "custom", message: MOBILE_ERROR, path: ["whatsapp"] });
-      return z.NEVER;
-    }
-    return { ...rest, whatsapp: parsed.data };
-  });
+  .transform(({ whatsappSameAsPhone, whatsapp, ...rest }, ctx) => ({
+    ...rest,
+    whatsapp: resolveWhatsapp({ phone: rest.phone, sameAsPhone: whatsappSameAsPhone, whatsapp }, ctx),
+  }));
 
 export type ListerProfileInput = z.infer<typeof listerProfileSchema>;

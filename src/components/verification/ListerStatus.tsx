@@ -82,8 +82,89 @@ function RereviewOrRenew({ canRereview, listingPlanOk, planCode }: { canRereview
   return <StartAction listingPlanOk={listingPlanOk} planCode={planCode} label="Renew verification" />;
 }
 
-export function RetentionNote() {
+function RetentionNote() {
   return <p className="text-micro text-slate-600">{RETENTION_NOTICE}</p>;
+}
+
+type ViewOf<S extends ListerView["state"]> = Extract<ListerView, { state: S }>;
+
+function uploadTitle(view: ViewOf<"upload">): string {
+  if (view.changesReason) return "Update your documents";
+  return view.currentEndsAt ? "Upload documents for your re-review" : "Upload your documents";
+}
+
+/** Why the lister is uploading: changes asked for, a re-review, or a first review after paying. */
+function UploadIntro({ view }: { view: ViewOf<"upload"> }) {
+  if (view.changesReason) return <Reason label="What our team asked for" reason={view.changesReason} />;
+  if (view.currentEndsAt) {
+    return <p className="text-small text-ink">Add up-to-date copies of each document below, then submit them for review.</p>;
+  }
+  return <p className="text-small text-ink">Payment received. Add each document below, then submit it for review.</p>;
+}
+
+function BadgeLiveBody({ view }: { view: ViewOf<"verified"> }) {
+  return (
+    <>
+      <p className="text-small text-ink">
+        Your review is valid until {formatNairobiDate(view.expiresAt)}. Keep your verification and listing plans paid to keep
+        the badge.
+      </p>
+      {view.canRereview && (
+        <>
+          <p className="text-small text-ink">
+            Your review ends on {formatNairobiDate(view.expiresAt)}. Start your re-review now; it&apos;s included in your plan,
+            and your badge stays while we check.
+          </p>
+          <StartRereviewButton />
+        </>
+      )}
+    </>
+  );
+}
+
+/** Approved and in date, but a plan lapsed: renewing brings the badge back with no new review. */
+function BadgePausedBody({ view, planCode }: { view: ViewOf<"verified">; planCode: string | null }) {
+  return (
+    <>
+      <p className="text-small text-ink">
+        Your review is valid until {formatNairobiDate(view.expiresAt)}, but a plan has lapsed, so the badge is hidden. Renew
+        and it comes back straight away, with no new review.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        {planCode && (
+          <Link href={CHECKOUT(planCode)} className={buttonClasses()}>
+            Renew verification
+          </Link>
+        )}
+        <Link href="/account/billing" className={buttonClasses({ variant: "secondary" })}>
+          Check your plans
+        </Link>
+      </div>
+    </>
+  );
+}
+
+/** A declined re-review costs nothing and may leave the older review in force. */
+function RereviewRejectedNote({ currentEndsAt }: { currentEndsAt: Date | null }) {
+  return (
+    <p className="text-small text-ink">
+      {currentEndsAt
+        ? `Your current review stays valid until ${formatNairobiDate(currentEndsAt)}. `
+        : "Your previous review has ended. "}
+      Re-reviews are included in your plan, so there was no fee to refund. You can try again with updated documents.
+    </p>
+  );
+}
+
+/** A declined paid review: the fee is credited or refunded (S12 decision on rejections). */
+function RejectedFeeNote({ credit }: { credit: ViewOf<"rejected">["credit"] }) {
+  return (
+    <p className="text-small text-ink">
+      {credit?.kind === "credited"
+        ? `Your fee was credited to your listing plan: ${credit.note}.`
+        : "Our billing team will contact you about refunding your fee."}
+    </p>
+  );
 }
 
 /**
@@ -102,6 +183,7 @@ export function ListerStatus({
   const pill = viewBadge(view);
   const badge = view.state === "verified" && view.badgeLive ? <VerifiedBadge /> : <Badge tone={pill.tone}>{pill.label}</Badge>;
   const price = plan ? `${formatKes(plan.priceKes)} / 30 days` : null;
+  const planCode = plan?.code ?? null;
 
   switch (view.state) {
     case "not_started":
@@ -113,7 +195,7 @@ export function ListerStatus({
             never makes anyone verified.
           </p>
           <WhatWeCheck required={required} />
-          <StartAction listingPlanOk={view.listingPlanOk} planCode={plan?.code ?? null} label="Start verification" />
+          <StartAction listingPlanOk={view.listingPlanOk} planCode={planCode} label="Start verification" />
         </Panel>
       );
     case "awaiting_payment":
@@ -122,19 +204,13 @@ export function ListerStatus({
           <p className="text-small text-ink">
             Your review starts as soon as the payment is confirmed. If you&apos;ve just paid, this page updates within a minute.
           </p>
-          <StartAction listingPlanOk={view.listingPlanOk} planCode={plan?.code ?? null} label="Pay for verification" />
+          <StartAction listingPlanOk={view.listingPlanOk} planCode={planCode} label="Pay for verification" />
         </Panel>
       );
     case "upload":
       return (
-        <Panel title={view.changesReason ? "Update your documents" : view.currentEndsAt ? "Upload documents for your re-review" : "Upload your documents"} badge={badge}>
-          {view.changesReason ? (
-            <Reason label="What our team asked for" reason={view.changesReason} />
-          ) : view.currentEndsAt ? (
-            <p className="text-small text-ink">Add up-to-date copies of each document below, then submit them for review.</p>
-          ) : (
-            <p className="text-small text-ink">Payment received. Add each document below, then submit it for review.</p>
-          )}
+        <Panel title={uploadTitle(view)} badge={badge}>
+          <UploadIntro view={view} />
           <CurrentBadgeNote endsAt={view.currentEndsAt} />
           <RetentionNote />
         </Panel>
@@ -152,40 +228,7 @@ export function ListerStatus({
     case "verified":
       return (
         <Panel title={view.badgeLive ? "Your profile is verified" : "Your badge is paused"} badge={badge}>
-          {view.badgeLive ? (
-            <>
-              <p className="text-small text-ink">
-                Your review is valid until {formatNairobiDate(view.expiresAt)}. Keep your verification and listing plans paid to keep
-                the badge.
-              </p>
-              {view.canRereview && (
-                <>
-                  <p className="text-small text-ink">
-                    Your review ends on {formatNairobiDate(view.expiresAt)}. Start your re-review now; it&apos;s included in your plan,
-                    and your badge stays while we check.
-                  </p>
-                  <StartRereviewButton />
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="text-small text-ink">
-                Your review is valid until {formatNairobiDate(view.expiresAt)}, but a plan has lapsed, so the badge is hidden. Renew
-                and it comes back straight away, with no new review.
-              </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                {plan && (
-                  <Link href={CHECKOUT(plan.code)} className={buttonClasses()}>
-                    Renew verification
-                  </Link>
-                )}
-                <Link href="/account/billing" className={buttonClasses({ variant: "secondary" })}>
-                  Check your plans
-                </Link>
-              </div>
-            </>
-          )}
+          {view.badgeLive ? <BadgeLiveBody view={view} /> : <BadgePausedBody view={view} planCode={planCode} />}
         </Panel>
       );
     case "expired":
@@ -198,7 +241,7 @@ export function ListerStatus({
               : "Renew your verification plan, then upload up-to-date documents for a new review."}
           </p>
           <WhatWeCheck required={required} />
-          <RereviewOrRenew canRereview={view.canRereview} listingPlanOk={view.listingPlanOk} planCode={plan?.code ?? null} />
+          <RereviewOrRenew canRereview={view.canRereview} listingPlanOk={view.listingPlanOk} planCode={planCode} />
         </Panel>
       );
     case "rejected":
@@ -206,27 +249,18 @@ export function ListerStatus({
         return (
           <Panel title="Your re-review wasn't approved" badge={badge}>
             <Reason label="Reason" reason={view.reason} />
-            <p className="text-small text-ink">
-              {view.currentEndsAt
-                ? `Your current review stays valid until ${formatNairobiDate(view.currentEndsAt)}. `
-                : "Your previous review has ended. "}
-              Re-reviews are included in your plan, so there was no fee to refund. You can try again with updated documents.
-            </p>
+            <RereviewRejectedNote currentEndsAt={view.currentEndsAt} />
             <WhatWeCheck required={required} />
-            <RereviewOrRenew canRereview={view.canRereview} listingPlanOk={view.listingPlanOk} planCode={plan?.code ?? null} />
+            <RereviewOrRenew canRereview={view.canRereview} listingPlanOk={view.listingPlanOk} planCode={planCode} />
           </Panel>
         );
       }
       return (
         <Panel title="Your verification wasn't approved" badge={badge}>
           <Reason label="Reason" reason={view.reason} />
-          <p className="text-small text-ink">
-            {view.credit?.kind === "credited"
-              ? `Your fee was credited to your listing plan: ${view.credit.note}.`
-              : "Our billing team will contact you about refunding your fee."}
-          </p>
+          <RejectedFeeNote credit={view.credit} />
           <WhatWeCheck required={required} />
-          <StartAction listingPlanOk={view.listingPlanOk} planCode={plan?.code ?? null} label="Apply again" />
+          <StartAction listingPlanOk={view.listingPlanOk} planCode={planCode} label="Apply again" />
         </Panel>
       );
     case "suspended":

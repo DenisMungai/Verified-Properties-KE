@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isUuid } from "@/lib/uuid";
 import { AVATAR_SIZES, VARIANT_WIDTHS, variantSuffix } from "./limits";
 
 /**
@@ -13,7 +14,6 @@ import { AVATAR_SIZES, VARIANT_WIDTHS, variantSuffix } from "./limits";
  *   decision 9), so they share the avatar pipeline, public route and orphan sweep.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** User ids come from Better Auth: letters, digits, `_` and `-` only. */
 const SAFE_SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -28,7 +28,7 @@ export const AVATARS_PREFIX = "avatars/";
  * walks for verification documents; nothing in the request path issues one.
  */
 export function uploadKeyPrefix(userId: string, listingId: string): string {
-  if (!SAFE_SEGMENT.test(userId) || !UUID.test(listingId)) throw new Error("Unsafe storage key segment");
+  if (!SAFE_SEGMENT.test(userId) || !isUuid(listingId)) throw new Error("Unsafe storage key segment");
   return `${UPLOADS_PREFIX}${userId}/${listingId}/`;
 }
 
@@ -45,11 +45,11 @@ export function isOwnUploadKey(key: string, userId: string, listingId: string): 
     return false;
   }
   if (!key.startsWith(prefix)) return false;
-  return UUID.test(key.slice(prefix.length));
+  return isUuid(key.slice(prefix.length));
 }
 
 export function newImageBaseKey(listingId: string): string {
-  if (!UUID.test(listingId)) throw new Error("Unsafe storage key segment");
+  if (!isUuid(listingId)) throw new Error("Unsafe storage key segment");
   return `${LISTINGS_PREFIX}${listingId}/${randomUUID()}`;
 }
 
@@ -59,9 +59,9 @@ export function newImageBaseKey(listingId: string): string {
  * before anything is read, deleted or written under it.
  */
 export function isListingImageBaseKey(baseKey: string, listingId: string): boolean {
-  if (!UUID.test(listingId)) return false;
+  if (!isUuid(listingId)) return false;
   const prefix = `${LISTINGS_PREFIX}${listingId}/`;
-  return baseKey.startsWith(prefix) && UUID.test(baseKey.slice(prefix.length));
+  return baseKey.startsWith(prefix) && isUuid(baseKey.slice(prefix.length));
 }
 
 export function variantKeys(baseKey: string): string[] {
@@ -94,7 +94,7 @@ export function isOwnAvatarUploadKey(key: string, userId: string): boolean {
   } catch {
     return false;
   }
-  return key.startsWith(prefix) && UUID.test(key.slice(prefix.length));
+  return key.startsWith(prefix) && isUuid(key.slice(prefix.length));
 }
 
 export function newAvatarBaseKey(userId: string): string {
@@ -104,7 +104,7 @@ export function newAvatarBaseKey(userId: string): string {
 
 /** The avatar-store owner segment for an agency's logo; Better Auth user ids never contain "-". */
 export function agencyLogoOwner(agencyId: string): string {
-  if (!UUID.test(agencyId)) throw new Error("Unsafe storage key segment");
+  if (!isUuid(agencyId)) throw new Error("Unsafe storage key segment");
   return `agency-${agencyId.toLowerCase()}`;
 }
 
@@ -112,7 +112,7 @@ export function agencyLogoOwner(agencyId: string): string {
 export function isOwnAvatarBaseKey(baseKey: string, userId: string): boolean {
   if (!SAFE_SEGMENT.test(userId)) return false;
   const prefix = `${AVATARS_PREFIX}${userId}/`;
-  return baseKey.startsWith(prefix) && UUID.test(baseKey.slice(prefix.length));
+  return baseKey.startsWith(prefix) && isUuid(baseKey.slice(prefix.length));
 }
 
 export function avatarVariantKeys(baseKey: string): string[] {
@@ -149,12 +149,12 @@ export function isOwnVerificationUploadKey(key: string, userId: string): boolean
   } catch {
     return false;
   }
-  return key.startsWith(prefix) && UUID.test(key.slice(prefix.length));
+  return key.startsWith(prefix) && isUuid(key.slice(prefix.length));
 }
 
 /** `verification/<userId>/<requestId>/<documentId>`, all server-generated. */
 export function verificationDocumentKey(userId: string, requestId: string, documentId: string): string {
-  if (!SAFE_SEGMENT.test(userId) || !UUID.test(requestId) || !UUID.test(documentId)) {
+  if (!SAFE_SEGMENT.test(userId) || !isUuid(requestId) || !isUuid(documentId)) {
     throw new Error("Unsafe storage key segment");
   }
   return `${VERIFICATION_PREFIX}${userId}/${requestId}/${documentId}`;

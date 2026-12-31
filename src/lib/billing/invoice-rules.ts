@@ -1,4 +1,4 @@
-import { CARD_CANCEL_BLOCK_MINUTES, IN_FLIGHT_SECONDS } from "./constants";
+import { CARD_CANCEL_BLOCK_MINUTES, IN_FLIGHT_SECONDS, type PaymentMethod, type PaymentStatus } from "./constants";
 
 /**
  * When a lister may cancel or remove an unpaid invoice (prompt billing-cancel-delete-invoices,
@@ -6,8 +6,8 @@ import { CARD_CANCEL_BLOCK_MINUTES, IN_FLIGHT_SECONDS } from "./constants";
  */
 
 export interface InvoicePaymentFact {
-  method: "stk_push" | "c2b_paybill" | "manual" | "card";
-  status: "pending" | "confirmed" | "failed" | "cancelled" | "flagged" | "refunded" | "credited";
+  method: PaymentMethod;
+  status: PaymentStatus;
   createdAt: Date;
 }
 

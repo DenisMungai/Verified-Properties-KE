@@ -27,7 +27,7 @@ export const fullName = z
   .min(2, { error: "Enter your full name." })
   .max(80, { error: "Use at most 80 characters." });
 
-export const SIGN_UP_INTENTS = ["find", "list"] as const;
+const SIGN_UP_INTENTS = ["find", "list"] as const;
 
 export const signInSchema = z.object({
   email,

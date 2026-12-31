@@ -12,7 +12,7 @@ export interface StoredObject {
 }
 
 /** What `head` reports about one stored object: never its bytes. */
-export interface ObjectHead {
+interface ObjectHead {
   size: number;
   /** Null when the store kept none; S3-compatible stores always return what was signed. */
   contentType: string | null;

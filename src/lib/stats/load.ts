@@ -2,7 +2,15 @@ import "server-only";
 import type { DbExecutor } from "@/db/executor";
 import { inquiriesReceived, savesReceived, viewsReceived } from "@/db/queries/lister-stats";
 import { getFirstApprovalAt } from "@/db/queries/verification";
-import { comparisonWindows, DAY_MS, nairobiDay, percentChange, perDay, viewsTrackedFrom, type Change } from "./engagement";
+import {
+  comparisonWindows,
+  nairobiDay,
+  percentChange,
+  perDay,
+  viewsTrackedFrom,
+  type Change,
+} from "./engagement";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * The lister dashboard's numbers (prompt S13 decision 13), for `userId` only: 30-day enquiries and
@@ -25,7 +33,7 @@ export interface ComparisonRow {
   change: Change | null;
 }
 
-export type Comparison =
+type Comparison =
   | { kind: "none" }
   | { kind: "too_soon"; firstApprovedAt: Date }
   | { kind: "ready"; firstApprovedAt: Date; afterDays: number; rows: ComparisonRow[] };

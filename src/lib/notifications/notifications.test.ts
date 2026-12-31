@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { messageAlertEmail, reviewDigestEmail } from "@/lib/email/templates";
 import { countsLabel, durationLabel, isOverdue, runBadge, timeAgo } from "@/lib/jobs/admin-view";
-import { MINUTE_MS, retryBackoffMs } from "./constants";
+import { retryBackoffMs } from "./constants";
 import { alertSkipReason } from "./message-alerts";
 import { nairobiDateKey, waitLabel } from "./review-digest";
+import { MINUTE_MS } from "@/lib/time";
 
 const HOUR = 60 * MINUTE_MS;
 const url = "https://app.example/account/messages/0b6f3a1e-0000-4000-8000-000000000001";

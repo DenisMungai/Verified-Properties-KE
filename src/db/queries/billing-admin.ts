@@ -2,6 +2,7 @@ import "server-only";
 import { aliasedTable, and, asc, count, desc, eq, or, sql, type SQL } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { agencies, billingAuditLog, invoices, paymentEvents, payments, plans, subscriptions, users } from "@/db/schema";
+import type { PaymentMethod, PaymentStatus } from "@/lib/billing/constants";
 import { wholeKes } from "@/lib/payments/amount";
 import { parseC2b } from "@/lib/payments/history";
 import type { BillingSearch } from "@/lib/validation/billing-admin";
@@ -12,17 +13,15 @@ import { unresolvedPaybillEvent } from "./reconciliation";
  * receipts and raw payloads, so never use them on a lister- or buyer-facing page.
  */
 
-export const ADMIN_LIST_LIMIT = 50;
+const ADMIN_LIST_LIMIT = 50;
 const EVENT_LOG_LIMIT = 200;
 
-export type AdminPaymentStatus = (typeof payments.status.enumValues)[number];
-export type AdminPaymentMethod = (typeof payments.method.enumValues)[number];
 
 export interface AdminPaymentRow {
   id: string;
   createdAt: Date;
-  method: AdminPaymentMethod;
-  status: AdminPaymentStatus;
+  method: PaymentMethod;
+  status: PaymentStatus;
   flagReason: string | null;
   phoneE164: string | null;
   mpesaReceipt: string | null;

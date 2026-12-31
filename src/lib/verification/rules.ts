@@ -4,6 +4,7 @@
  * server enforces, and the server decides every transition with `canTransition`.
  */
 import { MAX_MEGAPIXELS } from "@/lib/storage/limits";
+import { DAY_MS } from "@/lib/time";
 
 /* -------------------------------------------------------------------------- */
 /* Documents (decision 1)                                                     */
@@ -57,7 +58,7 @@ export function isDocumentMime(value: string): value is DocumentMime {
 export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_PER_TYPE = 2;
 export const MAX_DOCUMENT_FILES = 6;
-export const FILE_NAME_MAX = 120;
+const FILE_NAME_MAX = 120;
 
 export const DOCUMENT_REJECT_MESSAGES = {
   type: "Upload a PDF, JPEG or PNG file.",
@@ -200,7 +201,6 @@ export const AUDIT_LABELS: Record<AuditAction, string> = {
 /** A re-review can start this many days before the current review ends (and any time after). */
 export const REREVIEW_WINDOW_DAYS = 30;
 
-const DAY = 24 * 60 * 60 * 1000;
 
 export type RereviewRefusal =
   | "no_approved_review"
@@ -237,7 +237,7 @@ export function canStartRereview(facts: RereviewFacts, now: Date): { ok: true } 
   if (!approved || !approved.reviewExpiresAt || (approved.status !== "verified" && approved.status !== "expired")) {
     return { ok: false, code: "no_approved_review" };
   }
-  if (approved.reviewExpiresAt.getTime() - now.getTime() > REREVIEW_WINDOW_DAYS * DAY) return { ok: false, code: "too_early" };
+  if (approved.reviewExpiresAt.getTime() - now.getTime() > REREVIEW_WINDOW_DAYS * DAY_MS) return { ok: false, code: "too_early" };
   if (!facts.verificationPlanOk) return { ok: false, code: "verification_plan_inactive" };
   if (!facts.listingPlanOk) return { ok: false, code: "listing_plan_inactive" };
   return { ok: true };
@@ -248,8 +248,8 @@ export type RereviewReminder = "30d" | "7d";
 
 export function rereviewReminderDue(reviewExpiresAt: Date, now: Date): RereviewReminder | null {
   const left = reviewExpiresAt.getTime() - now.getTime();
-  if (left <= 0 || left > REREVIEW_WINDOW_DAYS * DAY) return null;
-  return left <= 7 * DAY ? "7d" : "30d";
+  if (left <= 0 || left > REREVIEW_WINDOW_DAYS * DAY_MS) return null;
+  return left <= 7 * DAY_MS ? "7d" : "30d";
 }
 
 /** The four checks an admin confirms before approving (design 05). */

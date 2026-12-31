@@ -8,31 +8,12 @@ import type { DbExecutor } from "../../src/db/executor";
 import * as schema from "../../src/db/schema";
 import { parseServerEnv, type ServerEnv } from "../../src/lib/env";
 
+export { parseArgs, run } from "./cli";
+
 export interface ScriptContext {
   env: ServerEnv;
   db: DbExecutor;
   close: () => Promise<void>;
-}
-
-/** `--name value` pairs; a flag with no value reads as "true". */
-export function parseArgs(argv: string[]): { flags: Record<string, string>; positional: string[] } {
-  const flags: Record<string, string> = {};
-  const positional: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg.startsWith("--")) {
-      const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith("--")) {
-        flags[arg.slice(2)] = next;
-        i++;
-      } else {
-        flags[arg.slice(2)] = "true";
-      }
-    } else {
-      positional.push(arg);
-    }
-  }
-  return { flags, positional };
 }
 
 export function openScriptContext(): ScriptContext {
@@ -41,14 +22,4 @@ export function openScriptContext(): ScriptContext {
   const pool = new Pool({ connectionString: url, max: 2 });
   const db = drizzle({ client: pool, schema }) as unknown as DbExecutor;
   return { env, db, close: () => pool.end() };
-}
-
-export function run(name: string, main: () => Promise<number>): void {
-  main().then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      console.error(`${name} failed:`, error instanceof Error ? error.message : "unknown error");
-      process.exit(1);
-    },
-  );
 }

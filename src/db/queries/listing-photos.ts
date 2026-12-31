@@ -6,6 +6,7 @@ import { isEditableByLister, statusAfterEdit, type ListingStatus } from "@/lib/l
 import { MAX_PHOTOS_PER_LISTING } from "@/lib/storage/limits";
 import { isListerVerified } from "./billing";
 import { getManageableListing, getPhotoSummary, type EditableListing } from "./listings";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Listing photos (prompt S4). A photo is only reachable through a listing the user may manage
@@ -15,8 +16,6 @@ import { getManageableListing, getPhotoSummary, type EditableListing } from "./l
  */
 
 const pi = propertyImages;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Statuses in which the last photo must stay: the listing is live, in review or paused. */
 const NEEDS_A_PHOTO: readonly ListingStatus[] = ["pending_review", "published", "paused"];
 
@@ -71,7 +70,7 @@ async function lockEditable(tx: DbExecutor, userId: string, listingId: string): 
 }
 
 async function photoIn(tx: DbExecutor, listingId: string, photoId: string): Promise<ListingPhoto | null> {
-  if (!UUID.test(photoId)) return null;
+  if (!isUuid(photoId)) return null;
   const [row] = await tx
     .select(photoColumns)
     .from(pi)

@@ -1,9 +1,10 @@
 import "server-only";
 import { AVATARS_PREFIX, baseKeyOfAvatarVariant, baseKeyOfVariant, LISTINGS_PREFIX, UPLOADS_PREFIX, VERIFICATION_PREFIX } from "./keys";
 import type { ObjectStore } from "./object-store";
+import { DAY_MS } from "@/lib/time";
 
 /** Objects younger than this are left alone: an upload or ingest may still be running. */
-export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
+export const ORPHAN_AGE_MS = DAY_MS;
 
 export interface SweepResult {
   uploadsDeleted: number;

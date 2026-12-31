@@ -71,7 +71,7 @@ produced:
    `https://verifiedproperties.co.ke` before the deploy, so Better Auth's `baseURL`, the links in
    generated mail and the then-current STK callback URL were right from the first request. 27
    secrets remain; the two were overwritten, not added. (`MPESA_CALLBACK_BASE_URL` was removed with
-   Daraja on 2026-12-24 and can be deleted from the host.)
+   Daraja on 2026-12-24 and deleted from the Worker on 2026-12-31.)
 2. **Deploy.** `npx vinext-cloudflare deploy` uploaded version
    `4516b19f-7b35-4cda-b210-62b77481ddb9` (startup 6 ms, 4,786 KiB, 1,362 KiB gzipped, 47 assets
    uploaded and 63 already present) with the four expected bindings, and reported
@@ -367,7 +367,8 @@ Production variables/secrets used by the app:
 - Jobs: QSTASH_URL, QSTASH_TOKEN, QSTASH_CURRENT_SIGNING_KEY, and QSTASH_NEXT_SIGNING_KEY.
 - Payments: PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_ALLOWED_IPS. Optional SMS settings are
   AT_USERNAME, AT_API_KEY, and AT_SENDER_ID. Every MPESA_* variable was removed with Daraja on
-  2026-12-24; delete any that are still set on a host, since nothing reads them.
+  2026-12-24, and the eight still set on the Worker were deleted on 2026-12-31. Nothing reads them;
+  delete any still set on another host (the spare Vercel project).
 - Operations/build only: OPS_HEALTH_TOKEN and optional SENTRY_AUTH_TOKEN.
 
 DATABASE_URL_UNPOOLED, TEST_DATABASE_URL, PROD_DATABASE_URL_UNPOOLED, E2E_DATABASE_URL,

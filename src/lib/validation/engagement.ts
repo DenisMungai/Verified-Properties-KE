@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeKenyanPhone } from "@/lib/kenya";
+import { optionalKenyanPhone } from "./phone";
 import { fullName } from "./auth";
 
 /**
@@ -8,7 +8,7 @@ import { fullName } from "./auth";
  * text and rendered by React, never as HTML.
  */
 
-export const INQUIRY_MESSAGE_MIN = 10;
+const INQUIRY_MESSAGE_MIN = 10;
 export const INQUIRY_MESSAGE_MAX = 2000;
 export const REPORT_DETAILS_MAX = 2000;
 export const DECISION_REASON_MIN = 10;
@@ -16,7 +16,7 @@ export const DECISION_REASON_MAX = 500;
 
 export const DEFAULT_INQUIRY_MESSAGE = "Hi, I'd like to arrange a viewing of this property. When is it available?";
 
-export const PHONE_ERROR = "Enter a Kenyan number, e.g. 0712 345 678.";
+export { PHONE_ERROR } from "./phone";
 
 const optionalEmail = z
   .string()
@@ -30,18 +30,7 @@ const optionalEmail = z
       .nullable(),
   );
 
-const optionalPhone = z
-  .string()
-  .trim()
-  .transform((value, ctx) => {
-    if (value === "") return null;
-    const normalized = normalizeKenyanPhone(value);
-    if (!normalized) {
-      ctx.addIssue({ code: "custom", message: PHONE_ERROR });
-      return z.NEVER;
-    }
-    return normalized.e164;
-  });
+const optionalPhone = optionalKenyanPhone();
 
 export const inquirySchema = z
   .object({

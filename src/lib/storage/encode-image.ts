@@ -31,7 +31,7 @@ export class EncodeError extends Error {
   }
 }
 
-export interface EncodedVariant {
+interface EncodedVariant {
   width: VariantWidth;
   blob: Blob;
   pixelWidth: number;

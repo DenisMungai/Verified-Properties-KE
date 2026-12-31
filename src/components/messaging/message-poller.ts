@@ -8,7 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
  * again, and paused after 3 straight failures until the next visibility change.
  */
 
-export const POLL_INTERVAL_MS = 15_000;
+const POLL_INTERVAL_MS = 15_000;
 const MAX_FAILURES = 3;
 
 interface PollState {

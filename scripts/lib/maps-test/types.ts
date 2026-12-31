@@ -33,7 +33,7 @@ export interface TestLocation {
   group: LocationGroup;
 }
 
-export type ReferenceSource = "osm" | "manual" | "none";
+type ReferenceSource = "osm" | "manual" | "none";
 
 export interface ReferencePoint {
   id: number;

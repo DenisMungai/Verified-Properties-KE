@@ -4,10 +4,10 @@ import type { DbExecutor } from "@/db/executor";
 import { WEBHOOK_GRACE_MS, WEBHOOK_WINDOW_MS, type JobHealth, type WebhookStats } from "@/lib/monitoring/rules";
 import { JOB_NAMES, type JobName } from "@/lib/jobs/types";
 import { jobOverview } from "./job-runs";
+import { DAY_MS } from "@/lib/time";
 
 /** Reads for the ops health check (prompt S21 requirement 3). Counts and timestamps only. */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Database reachable: one trivial query. */
 export async function pingDatabase(db: DbExecutor): Promise<void> {

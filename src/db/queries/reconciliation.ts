@@ -14,7 +14,7 @@ export interface CheckResult {
   ids: string[];
 }
 
-export const RECONCILIATION_ID_LIMIT = 50;
+const RECONCILIATION_ID_LIMIT = 50;
 
 async function check(rows: Promise<{ id: string; total: number }[]>): Promise<CheckResult> {
   const found = await rows;

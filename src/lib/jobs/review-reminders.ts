@@ -3,12 +3,13 @@ import { claimDelivery, discardDelivery, finishDelivery } from "@/db/queries/not
 import { overdueReviewQueues, reviewDigestRecipients, type OverdueQueue } from "@/db/queries/review-digest";
 import { isEmailUnavailable, maskEmail } from "@/lib/email/send";
 import { reviewDigestEmail, type ReviewQueueLine } from "@/lib/email/templates";
-import { HOUR_MS, REVIEW_OVERDUE_H } from "@/lib/notifications/constants";
+import { REVIEW_OVERDUE_H } from "@/lib/notifications/constants";
 import { errorName } from "@/lib/log";
 import { nairobiDateKey, waitLabel } from "@/lib/notifications/review-digest";
 import { EmailGate } from "./claimed-send";
 import { Counter } from "./counter";
 import type { JobDeps, JobResult } from "./types";
+import { HOUR_MS } from "@/lib/time";
 
 /**
  * Daily at 08:00 Nairobi (prompt S16 decision 6): one digest per platform admin when listings or

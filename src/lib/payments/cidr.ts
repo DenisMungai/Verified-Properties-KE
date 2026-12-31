@@ -58,7 +58,7 @@ export function ipAllowed(ip: string | null, cidrs: readonly Cidr[]): boolean {
 }
 
 /**
- * The client IP this callback really came from, for the Safaricom allowlist. The header to trust
+ * The client IP this webhook really came from, for Paystack's allowlist. The header to trust
  * depends on the runtime, never on which headers are present: see `@/lib/client-ip`. Null means no
  * trustworthy address, and `ipAllowed(null, …)` is false, so the callback fails closed.
  */

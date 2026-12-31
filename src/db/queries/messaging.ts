@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { DbExecutor } from "@/db/executor";
 import { conversations, inquiries, listerProfiles, messageReports, messages, properties, propertyImages, userBlocks, users } from "@/db/schema";
 import { DUPLICATE_WINDOW_MS } from "@/lib/validation/messaging";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * In-app messaging (prompt S15 decisions 2, 9–11). Every read and write is scoped to the
@@ -15,10 +16,8 @@ const c = conversations;
 const m = messages;
 const p = properties;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const CONVERSATION_LIMIT = 100;
-export const THREAD_LIMIT = 200;
+const CONVERSATION_LIMIT = 100;
+const THREAD_LIMIT = 200;
 const EXCERPT_LENGTH = 120;
 
 /** The conversation row belongs to this user (as buyer or lister). */
@@ -96,7 +95,7 @@ export async function sendMessage(
   body: string,
   now = new Date(),
 ): Promise<SendResult> {
-  if (!UUID.test(conversationId)) return { ok: false, reason: "not_found" };
+  if (!isUuid(conversationId)) return { ok: false, reason: "not_found" };
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`conversation:${conversationId}`}))`);
 
   const [conversation] = await tx
@@ -124,7 +123,7 @@ export async function sendMessage(
 
 /** The signed-in buyer's conversation about this listing, if any. */
 export async function conversationForListing(db: DbExecutor, buyerId: string, propertyId: string): Promise<string | null> {
-  if (!UUID.test(propertyId)) return null;
+  if (!isUuid(propertyId)) return null;
   const [row] = await db
     .select({ id: c.id })
     .from(c)
@@ -219,7 +218,7 @@ export async function messageStatus(
 ): Promise<{ unread: number; lastMessageAt?: string }> {
   const [unread, conversation] = await Promise.all([
     unreadTotal(db, userId),
-    conversationId && UUID.test(conversationId)
+    conversationId && isUuid(conversationId)
       ? db
           .select({ lastMessageAt: c.lastMessageAt })
           .from(c)
@@ -237,7 +236,7 @@ export async function messageStatus(
 
 const messageIdColumn = sql`${sql.identifier("messages")}.${sql.identifier("id")}`;
 
-export interface ThreadMessage {
+interface ThreadMessage {
   id: string;
   mine: boolean;
   /** Null when a moderator removed it. */
@@ -248,7 +247,7 @@ export interface ThreadMessage {
 }
 
 export async function getThread(db: DbExecutor, userId: string, conversationId: string) {
-  if (!UUID.test(conversationId)) return null;
+  if (!isUuid(conversationId)) return null;
   const [header] = await db
     .select({
       id: c.id,
@@ -301,7 +300,7 @@ export type Thread = NonNullable<Awaited<ReturnType<typeof getThread>>>;
 
 /** Marks the other person's messages read, only in a conversation this user is in. */
 export async function markThreadRead(db: DbExecutor, userId: string, conversationId: string, now = new Date()): Promise<number> {
-  if (!UUID.test(conversationId)) return 0;
+  if (!isUuid(conversationId)) return 0;
   const updated = await db
     .update(m)
     .set({ readAt: now })
@@ -335,8 +334,8 @@ export async function buyerContactFor(db: DbExecutor, buyerId: string, propertyI
 export type BlockResult = { ok: true } | { ok: false; reason: "not_found" };
 
 /** The other participant, derived on the server from a conversation this user is in. */
-export async function otherParticipant(db: DbExecutor, userId: string, conversationId: string): Promise<string | null> {
-  if (!UUID.test(conversationId)) return null;
+async function otherParticipant(db: DbExecutor, userId: string, conversationId: string): Promise<string | null> {
+  if (!isUuid(conversationId)) return null;
   const [row] = await db
     .select({ buyerUserId: c.buyerUserId, listerUserId: c.listerUserId })
     .from(c)

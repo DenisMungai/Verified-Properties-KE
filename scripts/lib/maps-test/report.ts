@@ -430,7 +430,7 @@ function s19Section(results: Results): string[] {
   return [...lines, ...(used.has("google") ? google : []), ...(used.has("mapbox") ? mapbox : [])];
 }
 
-export function renderReport(results: Results): string {
+function renderReport(results: Results): string {
   return [
     "# Phase 3 map provider test (S18)",
     "",

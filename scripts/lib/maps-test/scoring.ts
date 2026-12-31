@@ -44,15 +44,15 @@ export function containsName(haystack: string, name: string): boolean {
   return ` ${foldText(haystack)} `.includes(` ${needle} `);
 }
 
-export function neighbourhoodNames(location: TestLocation): string[] {
+function neighbourhoodNames(location: TestLocation): string[] {
   return [location.neighbourhood, ...location.aliases];
 }
 
-export function namesNeighbourhood(text: string, location: TestLocation): boolean {
+function namesNeighbourhood(text: string, location: TestLocation): boolean {
   return neighbourhoodNames(location).some((name) => containsName(text, name));
 }
 
-export function namesTownOrCounty(text: string, location: TestLocation): boolean {
+function namesTownOrCounty(text: string, location: TestLocation): boolean {
   return containsName(text, location.town) || containsName(text, location.county);
 }
 
@@ -72,7 +72,7 @@ export function haversineKm(a: { lat: number; lng: number }, b: { lat: number; l
 }
 
 /** Kenya's bounding box, slightly padded. */
-export function isInKenya(lat: number, lng: number): boolean {
+function isInKenya(lat: number, lng: number): boolean {
   return lat >= -4.9 && lat <= 5.1 && lng >= 33.8 && lng <= 42.0;
 }
 
@@ -159,7 +159,7 @@ export function geocodeHitLevel(outcome: GeocodeOutcome, location: TestLocation)
   return "miss";
 }
 
-export function hitPoints(level: HitLevel): number {
+function hitPoints(level: HitLevel): number {
   return level === "neighbourhood" ? 2 : level === "town" ? 1 : 0;
 }
 
@@ -271,7 +271,7 @@ export interface ProviderMeasures {
   cost: CostLines;
 }
 
-export interface Candidate {
+interface Candidate {
   label: string;
   search: string;
   tiles: string;

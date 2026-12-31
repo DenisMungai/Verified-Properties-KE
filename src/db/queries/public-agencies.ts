@@ -97,7 +97,7 @@ export async function getAgencyOffice(db: DbExecutor, agencyId: string): Promise
 /* Directory (prompt S24)                                                     */
 /* -------------------------------------------------------------------------- */
 
-export const AGENCY_DIRECTORY_PAGE_SIZE = 48;
+const AGENCY_DIRECTORY_PAGE_SIZE = 48;
 
 export interface AgencyDirectoryEntry {
   name: string;

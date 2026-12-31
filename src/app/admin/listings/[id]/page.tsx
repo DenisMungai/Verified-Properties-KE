@@ -1,8 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { ApproveForm, RejectForm } from "@/components/admin/DecisionForms";
 import { ListingStatusBadge } from "@/components/listings/ListingStatusBadge";
@@ -14,6 +12,7 @@ import type { SubscriptionPhase } from "@/lib/billing/periods";
 import { formatNairobiDateTime } from "@/lib/format";
 import { requireRole } from "@/lib/session";
 import { publicImageBaseUrl } from "@/lib/storage";
+import { BackLink } from "@/components/admin/BackLink";
 
 type Params = Promise<{ id: string }>;
 
@@ -118,10 +117,7 @@ export default function ReviewListingPage({ params }: { params: Params }) {
     <Suspense fallback={<Skeleton className="h-96" />}>
       <AdminGate roles={["platform_admin"]} next="/admin/listings">
         <div className="flex flex-col gap-6">
-          <Link href="/admin/listings" className="-my-3 inline-flex min-h-control items-center gap-1 self-start text-small font-medium text-emerald-700 hover:underline">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Back to the queue
-          </Link>
+          <BackLink href="/admin/listings">Back to the queue</BackLink>
           <h1 className="text-display-sm">Review listing</h1>
           <Suspense fallback={<Skeleton className="h-96" />}>
             <Review params={params} />

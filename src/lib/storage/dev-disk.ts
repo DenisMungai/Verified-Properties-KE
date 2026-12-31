@@ -18,10 +18,10 @@ import { TooLargeError, type ObjectStore, type StoredObject } from "./object-sto
 
 export type DevBucket = "public" | "private";
 
-export const DEV_STORAGE_ROOT = path.join(process.cwd(), ".data", "storage");
-export const DEV_UPLOAD_PATH = "/api/dev-storage/upload";
+const DEV_STORAGE_ROOT = path.join(process.cwd(), ".data", "storage");
+const DEV_UPLOAD_PATH = "/api/dev-storage/upload";
 export const DEV_PUBLIC_PATH = "/api/dev-storage/public";
-export const DEV_PRIVATE_PATH = "/api/dev-storage/private";
+const DEV_PRIVATE_PATH = "/api/dev-storage/private";
 
 /** Letters, digits, `/`, `_` and `-`, with an optional `.webp` suffix: no dots, so no `..`. */
 const KEY_PATTERN = /^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*(?:\.webp)?$/;
@@ -93,7 +93,7 @@ export function verifyUploadToken(token: string, secret: string, now = Date.now(
 /** Read grants are signed under a different prefix, so an upload token can never read and vice versa. */
 const READ_PREFIX = "read:";
 
-export function createReadToken(key: string, expiresAt: number, secret: string): string {
+function createReadToken(key: string, expiresAt: number, secret: string): string {
   const payload = Buffer.from(JSON.stringify({ key, expiresAt })).toString("base64url");
   return `${payload}.${sign(READ_PREFIX + payload, secret)}`;
 }

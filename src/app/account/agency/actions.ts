@@ -9,6 +9,7 @@ import {
   setMemberRole,
   updateAgencyDetails,
 } from "@/db/queries/agencies";
+import type { DbExecutor } from "@/db/executor";
 import { acceptInvite, createInvite, declineInvite, revokeInvite, type InviteLookup } from "@/db/queries/agency-invites";
 import { type ActionState, fieldErrorsFrom, GENERIC_FAILURE, keepValues } from "@/lib/action-state";
 import { hashInviteToken, invitePath, isWellFormedInviteToken } from "@/lib/agencies/invite-token";
@@ -25,7 +26,7 @@ import {
   tooManyAttemptsMessage,
   type RateLimitPolicy,
 } from "@/lib/rate-limit";
-import { requireUser } from "@/lib/session";
+import { requireUser, type CurrentUser } from "@/lib/session";
 import {
   agencyDetailsSchema,
   createAgencySchema,
@@ -211,44 +212,48 @@ function returnPath(formData: FormData): string {
   return isWellFormedInviteToken(token) ? invitePath(token) : AGENCY_PATH;
 }
 
-export async function acceptInviteAction(formData: FormData): Promise<void> {
+/** What an accept or decline transaction decided: where success lands, or why it was refused. */
+type InviteAnswer = { ok: true; target: string } | { ok: false; reason: string };
+
+/**
+ * Accept and decline share everything except the transaction: the session, the invite lookup,
+ * the rate limit and sending a failure back to the page the form was on. Returns the redirect
+ * target; the caller redirects, outside any try block, because `redirect` throws.
+ */
+async function answerInvite(
+  formData: FormData,
+  step: "accept" | "decline",
+  answer: (tx: DbExecutor, user: CurrentUser, lookup: InviteLookup, now: Date) => Promise<InviteAnswer>,
+): Promise<string> {
   const back = returnPath(formData);
   const user = await requireUser(back);
   const lookup = lookupFrom(formData);
-  let target = `${back}?error=failed`;
-  if (lookup) {
-    const deps = getBillingDeps();
-    try {
-      if (await limited(POLICIES.agencyInviteAcceptPerUser, user.id)) target = `${back}?error=too_many`;
-      else {
-        const result = await deps.withTransaction((tx) => acceptInvite(tx, user, lookup, deps.now()));
-        target = result.ok ? `${AGENCY_PATH}?${joinOutcome("joined", result.plan)}` : `${back}?error=${result.reason}`;
-      }
-    } catch (error) {
-      if (!(error instanceof RateLimitUnavailableError)) logFailure("accept", error);
-    }
+  if (!lookup) return `${back}?error=failed`;
+  const deps = getBillingDeps();
+  try {
+    if (await limited(POLICIES.agencyInviteAcceptPerUser, user.id)) return `${back}?error=too_many`;
+    const result = await deps.withTransaction((tx) => answer(tx, user, lookup, deps.now()));
+    return result.ok ? result.target : `${back}?error=${result.reason}`;
+  } catch (error) {
+    if (!(error instanceof RateLimitUnavailableError)) logFailure(step, error);
+    return `${back}?error=failed`;
   }
+}
+
+export async function acceptInviteAction(formData: FormData): Promise<void> {
+  const target = await answerInvite(formData, "accept", async (tx, user, lookup, now) => {
+    const result = await acceptInvite(tx, user, lookup, now);
+    return result.ok ? { ok: true, target: `${AGENCY_PATH}?${joinOutcome("joined", result.plan)}` } : result;
+  });
   refreshAgencyPages();
   redirect(target);
 }
 
 export async function declineInviteAction(formData: FormData): Promise<void> {
-  const back = returnPath(formData);
-  const user = await requireUser(back);
-  const lookup = lookupFrom(formData);
-  let target = `${back}?error=failed`;
-  if (lookup) {
-    const deps = getBillingDeps();
-    try {
-      if (await limited(POLICIES.agencyInviteAcceptPerUser, user.id)) target = `${back}?error=too_many`;
-      else {
-        const result = await deps.withTransaction((tx) => declineInvite(tx, user, lookup, deps.now()));
-        target = result.ok ? `${AGENCY_PATH}?updated=declined` : `${back}?error=${result.reason}`;
-      }
-    } catch (error) {
-      if (!(error instanceof RateLimitUnavailableError)) logFailure("decline", error);
-    }
-  }
+  const target = await answerInvite(formData, "decline", async (tx, user, lookup, now) => {
+    const result = await declineInvite(tx, user, lookup, now);
+    return result.ok ? { ok: true, target: `${AGENCY_PATH}?updated=declined` } : result;
+  });
   redirect(target);
 }
 

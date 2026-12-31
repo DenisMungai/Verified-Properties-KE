@@ -12,6 +12,7 @@ import {
   verificationRequests,
 } from "@/db/schema";
 import { OPEN_STATUSES, type AuditAction, type DocumentType, type VerificationStatus } from "@/lib/verification/rules";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Verification data access (prompt S12). Lister reads are always scoped by the session user id;
@@ -23,11 +24,6 @@ const vr = verificationRequests;
 const vd = verificationDocuments;
 const log = verificationAuditLog;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: string): boolean {
-  return UUID.test(value);
-}
 
 export type VerificationRequest = typeof vr.$inferSelect;
 export type VerificationDocument = typeof vd.$inferSelect;

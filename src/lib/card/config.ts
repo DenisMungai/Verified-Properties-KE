@@ -3,17 +3,17 @@ import { parseCidrs, type Cidr } from "@/lib/payments/cidr";
 
 /**
  * Card payments through Paystack (prompt S6 decisions 14 and 17).
- * - No key: cards are off and the checkout shows M-Pesa only. There is no card simulator.
+ * - No key: payments are off and the checkout says they aren't set up yet. There is no simulator.
  * - A test key in production is refused, never used.
  */
 
 export const PAYSTACK_BASE_URL = "https://api.paystack.co";
 
 /** Paystack's published webhook source IPs (test and live). */
-export const PAYSTACK_WEBHOOK_IPS = "52.31.139.75,52.49.173.169,52.214.14.220";
+const PAYSTACK_WEBHOOK_IPS = "52.31.139.75,52.49.173.169,52.214.14.220";
 
 /** Hosted checkout pages; the browser is only ever sent here. */
-export const PAYSTACK_CHECKOUT_ORIGIN = "https://checkout.paystack.com";
+const PAYSTACK_CHECKOUT_ORIGIN = "https://checkout.paystack.com";
 
 export const CARD_RETURN_PATH = "/account/billing/checkout/card-return";
 

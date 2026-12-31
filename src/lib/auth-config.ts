@@ -10,8 +10,8 @@ import { errorName } from "@/lib/log";
 import { SIGN_UP_ROLE } from "@/lib/roles";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/validation/auth";
 
-export const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
-export const EMAIL_LINK_TTL_SECONDS = 60 * 60;
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+const EMAIL_LINK_TTL_SECONDS = 60 * 60;
 
 /**
  * Better Auth HTTP endpoints we never serve. The route handler exports GET only (email

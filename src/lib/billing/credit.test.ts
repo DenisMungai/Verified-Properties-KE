@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DAY_MS } from "./constants";
+import { DAY_MS } from "@/lib/time";
 import { canReceiveCredit, creditDaysFromPayment, extendPeriodByDays } from "./credit";
 
 const now = new Date("2026-11-04T09:00:00Z");

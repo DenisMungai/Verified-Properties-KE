@@ -23,7 +23,7 @@ import { canHideInvoice, paymentInProgress } from "./invoice-rules";
 
 type Deps = Pick<BillingDeps, "withTransaction" | "now">;
 
-export type InvoiceActionCode = "not_found" | "forbidden" | "not_cancellable" | "in_progress" | "not_deletable";
+type InvoiceActionCode = "not_found" | "forbidden" | "not_cancellable" | "in_progress" | "not_deletable";
 
 export type CancelInvoiceResult = { ok: true; subscriptionCancelled: boolean } | { ok: false; code: InvoiceActionCode };
 export type HideInvoiceResult = { ok: true } | { ok: false; code: InvoiceActionCode };

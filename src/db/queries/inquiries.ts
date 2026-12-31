@@ -6,6 +6,7 @@ import { NO_CONTACT, type ListerContact } from "@/lib/listings/contact";
 import type { InquiryInput } from "@/lib/validation/engagement";
 import { manageableBy } from "./listings";
 import { appendMessage, isBlockedBetween, startOrReuseConversation } from "./messaging";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Inquiries (prompt S8 decisions 1 and 2). The recipient always comes from the property row.
@@ -16,10 +17,8 @@ import { appendMessage, isBlockedBetween, startOrReuseConversation } from "./mes
 const p = properties;
 const i = inquiries;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** At most this many inquiries per sender per listing in 24 hours. */
-export const MAX_INQUIRIES_PER_LISTING_PER_DAY = 3;
+const MAX_INQUIRIES_PER_LISTING_PER_DAY = 3;
 
 export type InquiryResult =
   | { ok: true; conversationId: string }
@@ -36,7 +35,7 @@ export async function createInquiry(
   input: InquiryInput,
   now = new Date(),
 ): Promise<InquiryResult> {
-  if (!UUID.test(propertyId)) return { ok: false, reason: "unavailable" };
+  if (!isUuid(propertyId)) return { ok: false, reason: "unavailable" };
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inquiry:${senderId}:${propertyId}`}))`);
 
   const [property] = await tx
@@ -82,7 +81,7 @@ export async function createInquiry(
  * (`src/lib/listings/contact.ts`) before anything reaches the page.
  */
 export async function getListingContact(db: DbExecutor, propertyId: string): Promise<ListerContact> {
-  if (!UUID.test(propertyId)) return NO_CONTACT;
+  if (!isUuid(propertyId)) return NO_CONTACT;
   const [row] = await db
     .select({
       phone: listerProfiles.phone,

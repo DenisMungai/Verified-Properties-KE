@@ -92,7 +92,7 @@ export const publishedOnly: SQL = eq(p.status, "published");
 export const listerAvatarKeySql = sql<string | null>`case when ${p.agencyId} is not null then ${agencies.logoKey} else ${listerProfiles.avatarKey} end`;
 
 /** Filter SQL from parsed filters only (decisions 4–5). Always includes `publishedOnly`. */
-export function filterConditions(filters: SearchFilters): SQL {
+function filterConditions(filters: SearchFilters): SQL {
   const conditions: (SQL | undefined)[] = [publishedOnly];
   if (filters.mode === "buy") conditions.push(eq(p.listingType, "sale"));
   if (filters.mode === "rent") conditions.push(eq(p.listingType, "rent"));
@@ -174,7 +174,7 @@ async function cards(db: DbExecutor, statement: SQL): Promise<PublicListingCard[
   return (await rowsOf<PublicListingCard>(db, statement)).map(toCard);
 }
 
-export async function countListings(db: DbExecutor, filters: SearchFilters): Promise<number> {
+async function countListings(db: DbExecutor, filters: SearchFilters): Promise<number> {
   const [row] = await rowsOf<{ total: number }>(
     db,
     sql`select count(*)::int as total from ${p} where ${filterConditions(filters)}`,
@@ -303,7 +303,7 @@ export async function homeSections(db: DbExecutor, now = new Date(), seed = nair
   return { main, county };
 }
 
-export const SIMILAR_LIMIT = 3;
+const SIMILAR_LIMIT = 3;
 
 /**
  * Up to three published listings like this one (prompt S8 decision 10): same listing type and
@@ -339,7 +339,7 @@ export async function savedListings(db: DbExecutor, userId: string, now = new Da
   );
 }
 
-export const AGENCY_PAGE_SIZE = 24;
+const AGENCY_PAGE_SIZE = 24;
 
 /**
  * One page of an agency's published listings for its public page (prompt S23 decision 11):

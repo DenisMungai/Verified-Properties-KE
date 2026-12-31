@@ -3,7 +3,7 @@ import { and, count, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { agencies, agencyInvites, agencyMembers, listerProfiles, users } from "@/db/schema";
 import { INVITE_TTL_DAYS, newInviteToken } from "@/lib/agencies/invite-token";
-import { DAY_MS } from "@/lib/billing/constants";
+import { DAY_MS } from "@/lib/time";
 import type { JoinPlan } from "@/lib/agencies/join-plan";
 import type { AgencyRole, InviteInput } from "@/lib/validation/agency";
 import { joinAgency, type JoinBlock } from "./agencies";
@@ -14,9 +14,9 @@ import { joinAgency, type JoinBlock } from "./agencies";
  * the invite, so a forwarded link is useless to anyone else.
  */
 
-export const MAX_OPEN_INVITES = 50;
+const MAX_OPEN_INVITES = 50;
 /** Invite rows (and the email in them) are deleted this long after they close (privacy policy). */
-export const INVITE_RETENTION_DAYS = 90;
+const INVITE_RETENTION_DAYS = 90;
 /** Declined invites stay on the admin's list this long. */
 const DECLINED_SHOWN_DAYS = 14;
 
@@ -28,7 +28,7 @@ const lookupWhere = (lookup: InviteLookup) =>
 
 export type InviteState = "open" | "expired" | "revoked" | "declined" | "accepted";
 
-export function inviteState(
+function inviteState(
   row: { acceptedAt: Date | null; revokedAt: Date | null; declined: boolean; expiresAt: Date },
   now: Date,
 ): InviteState {

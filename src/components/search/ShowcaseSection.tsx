@@ -7,7 +7,7 @@ import { HOME_CARD_GRID, HOME_CARD_IMAGE_SIZES, PropertyCard } from "./PropertyC
 import { saveProps, toCardData, type SaveContext } from "./card-data";
 
 /** Where the home page's "How it works" links land (prompt S14 decision 6). */
-export const HOW_FEATURED_WORKS_HREF = "/how-it-works#featured";
+const HOW_FEATURED_WORKS_HREF = "/how-it-works#featured";
 
 /** The subline under a section that shows featured cards: featuring is paid, and how it works. */
 export function FeaturedDisclosure() {

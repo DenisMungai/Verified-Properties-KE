@@ -6,6 +6,7 @@ import { subscriptionPhase, type SubscriptionPhase } from "@/lib/billing/periods
 import { getListingPool, getListingSubscription } from "./billing";
 import { editorColumns, type EditableListing } from "./listings";
 import { OPEN_REPORT_STATUSES } from "./reports";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Admin moderation (prompt S8 decisions 3, 4 and 12). Callers check `platform_admin` first; the
@@ -17,9 +18,7 @@ const p = properties;
 const r = listingReports;
 const log = listingModerationLog;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export type ModerationAction = "approve" | "reject" | "take_down" | "dismiss_report";
+type ModerationAction = "approve" | "reject" | "take_down" | "dismiss_report";
 
 export type DecisionResult =
   | { ok: true }
@@ -69,7 +68,7 @@ export async function moderationQueue(db: DbExecutor) {
 }
 
 /** The phase of the plan that pays for this owner's listings, or "none". */
-export async function listingPlanPhase(db: DbExecutor, ownerUserId: string, now: Date): Promise<SubscriptionPhase | "none"> {
+async function listingPlanPhase(db: DbExecutor, ownerUserId: string, now: Date): Promise<SubscriptionPhase | "none"> {
   const plan = await getListingSubscription(db, await getListingPool(db, ownerUserId), now);
   return plan ? subscriptionPhase(plan.subscription, now) : "none";
 }
@@ -83,7 +82,7 @@ export interface ReviewListing {
 
 /** Any listing, for an admin: the editor fields, the lister, photos and plan status. */
 export async function getListingForReview(db: DbExecutor, id: string, now = new Date()): Promise<ReviewListing | null> {
-  if (!UUID.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select({
       ...editorColumns,
@@ -142,7 +141,7 @@ async function writeLog(
  * checked: it must be active. A listing returning after an edit keeps its first publish date.
  */
 export async function approveListing(tx: DbExecutor, adminId: string, id: string, now = new Date()): Promise<DecisionResult> {
-  if (!UUID.test(id)) return NOT_FOUND;
+  if (!isUuid(id)) return NOT_FOUND;
   const row = await lockListing(tx, id);
   if (!row) return NOT_FOUND;
   if (row.status !== "pending_review") return CONFLICT;
@@ -172,7 +171,7 @@ export async function rejectListing(
   reason: string,
   now = new Date(),
 ): Promise<DecisionResult> {
-  if (!UUID.test(id)) return NOT_FOUND;
+  if (!isUuid(id)) return NOT_FOUND;
   const row = await lockListing(tx, id);
   if (!row) return NOT_FOUND;
   if (row.status !== "pending_review") return CONFLICT;
@@ -187,7 +186,7 @@ export async function rejectListing(
 }
 
 async function lockOpenReport(tx: DbExecutor, reportId: string) {
-  if (!UUID.test(reportId)) return null;
+  if (!isUuid(reportId)) return null;
   const [row] = await tx
     .select({ propertyId: r.propertyId, status: r.status })
     .from(r)

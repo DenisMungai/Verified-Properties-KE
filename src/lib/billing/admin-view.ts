@@ -1,13 +1,12 @@
 import type { BadgeTone } from "@/components/ui";
+import type { PaymentMethod, PaymentStatus } from "./constants";
 
 /**
  * Labels and parsing for the billing admin screens (prompt S10). Pure; no data access.
  */
 
-export type AdminPaymentStatus = "pending" | "confirmed" | "failed" | "cancelled" | "flagged" | "refunded" | "credited";
-export type AdminPaymentMethod = "stk_push" | "c2b_paybill" | "manual" | "card";
 
-export const PAYMENT_STATUS_BADGES: Record<AdminPaymentStatus, { label: string; tone: BadgeTone }> = {
+export const PAYMENT_STATUS_BADGES: Record<PaymentStatus, { label: string; tone: BadgeTone }> = {
   pending: { label: "Pending", tone: "neutral" },
   confirmed: { label: "Confirmed", tone: "success" },
   failed: { label: "Failed", tone: "neutral" },
@@ -17,14 +16,14 @@ export const PAYMENT_STATUS_BADGES: Record<AdminPaymentStatus, { label: string; 
   credited: { label: "Credited", tone: "info" },
 };
 
-export const PAYMENT_METHOD_LABELS: Record<AdminPaymentMethod, string> = {
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   stk_push: "M-Pesa prompt",
   c2b_paybill: "Paybill",
   manual: "Recorded by admin",
   card: "Card",
 };
 
-export const FLAG_REASON_LABELS: Record<string, string> = {
+const FLAG_REASON_LABELS: Record<string, string> = {
   amount_mismatch: "Amount doesn't match the invoice",
   duplicate_receipt: "Receipt already used by another payment",
   invoice_not_open: "Invoice was already paid or closed",
@@ -52,7 +51,7 @@ export function flagReasonLabel(reason: string | null): string {
 /* Reconciliation report (S9 decision 12 payload)                             */
 /* -------------------------------------------------------------------------- */
 
-export type ReportIdKind = "invoice" | "payment" | "event";
+type ReportIdKind = "invoice" | "payment" | "event";
 
 const CHECKS: { name: string; label: string; idKind: ReportIdKind }[] = [
   { name: "flagged_open", label: "Flagged payments waiting", idKind: "payment" },
@@ -72,7 +71,7 @@ export interface ReportCheck {
   ids: string[];
 }
 
-export interface ReportTotal {
+interface ReportTotal {
   method: string;
   count: number;
   amountKes: number;

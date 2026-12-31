@@ -14,8 +14,8 @@
  * Which header to trust therefore follows from the RUNTIME, never from which headers happen to be
  * present. Picking `cf-connecting-ip` just because it is there would be a hole on Vercel, whose
  * deployment stays publicly reachable at its *.vercel.app host as the rollback path: a request sent
- * straight to it carrying `cf-connecting-ip: 196.201.214.200` would otherwise satisfy the Safaricom
- * allowlist on the payment callbacks.
+ * straight to it carrying a forged `cf-connecting-ip` would otherwise satisfy Paystack's allowlist
+ * on the payment webhook.
  *
  * The runtime is read from `navigator.userAgent`, which the Workers runtime sets itself and no
  * request can change. It is preferred to an environment variable because a variable someone forgets

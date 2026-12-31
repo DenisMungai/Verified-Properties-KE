@@ -11,7 +11,7 @@ const itemClasses =
   "inline-flex h-control-sm min-w-control-sm items-center justify-center gap-1 rounded border px-2 text-small font-semibold transition-colors";
 
 /** Up to five numbered pages around the current one; the current page and dead ends aren't links. */
-export function pageWindow(page: number, pageCount: number): number[] {
+function pageWindow(page: number, pageCount: number): number[] {
   const start = Math.max(1, Math.min(page - Math.floor(WINDOW / 2), pageCount - WINDOW + 1));
   const end = Math.min(pageCount, start + WINDOW - 1);
   return Array.from({ length: end - start + 1 }, (_, i) => start + i);

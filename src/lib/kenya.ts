@@ -22,8 +22,6 @@ export const COMMERCIAL_SUBTYPES = [
 export interface NormalizedPhone {
   /** E.164 for storage and display: +254712345678 */
   e164: string;
-  /** Daraja (M-Pesa) PartyA/PhoneNumber format: 254712345678 */
-  daraja: string;
 }
 
 /** Kenyan mobile subscriber numbers: 9 digits starting with 7 or 1 (07xx / 01xx locally). */
@@ -52,7 +50,7 @@ export function normalizeKenyanPhone(input: string): NormalizedPhone | null {
   }
 
   if (!subscriber || !SUBSCRIBER.test(subscriber)) return null;
-  return { e164: `+254${subscriber}`, daraja: `254${subscriber}` };
+  return { e164: `+254${subscriber}` };
 }
 
 /** "+254712345678" -> "+254 712 345 678" */

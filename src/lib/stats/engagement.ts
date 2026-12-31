@@ -1,3 +1,4 @@
+import { DAY_MS } from "@/lib/time";
 /**
  * Lister engagement numbers (prompt S13 decisions 12–13). Pure and client-safe.
  * Views are a lister-facing number only: they never feed ranking or the badge, so inflating them
@@ -8,7 +9,6 @@
 export const LISTING_VIEWS_SINCE = "2026-11-06";
 
 const NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
-export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The Nairobi calendar day of an instant, as YYYY-MM-DD (Nairobi is UTC+3, no daylight saving). */
 export function nairobiDay(at: Date): string {
@@ -65,8 +65,8 @@ export function perDay(total: number, days: number): number {
 }
 
 /** Days of the comparison: `after` is the last 30 days, or since approval when that's shorter. */
-export const COMPARISON_DAYS = 30;
-export const COMPARISON_MIN_DAYS = 7;
+const COMPARISON_DAYS = 30;
+const COMPARISON_MIN_DAYS = 7;
 
 export interface ComparisonWindows {
   before: { from: Date; to: Date; days: number };

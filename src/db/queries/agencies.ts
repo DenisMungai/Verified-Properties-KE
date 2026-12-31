@@ -25,7 +25,7 @@ const MOVABLE = ne(properties.status, "archived");
 const SLUG_ATTEMPTS = 25;
 
 /** Why a lister's listing was paused when they left an agency; restored by their own plan. */
-export const LEFT_AGENCY_PAUSE_REASON = "left_agency";
+const LEFT_AGENCY_PAUSE_REASON = "left_agency";
 
 /* -------------------------------------------------------------------------- */
 /* Reads                                                                      */

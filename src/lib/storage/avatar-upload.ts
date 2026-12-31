@@ -38,14 +38,14 @@ export function variantSizesSchema(widths: readonly number[], maxBytes: number) 
 }
 
 /** What the browser asks for: one presigned PUT per square variant. */
-export const avatarUploadRequestSchema = z.object({
+const avatarUploadRequestSchema = z.object({
   variants: variantSizesSchema(AVATAR_SIZES, MAX_AVATAR_VARIANT_BYTES),
 });
 
 const finalizeSchema = z.object({ baseKey: z.string().max(200) });
 
 /** One signed PUT the browser should send a variant to. */
-export interface VariantUpload {
+interface VariantUpload {
   width: number;
   url: string;
 }

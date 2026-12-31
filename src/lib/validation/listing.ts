@@ -34,8 +34,8 @@ export const LAND_UNIT_LABELS: Record<LandUnit, string> = { acre: "Acres", hecta
 
 /** Highest accepted price: KSh 100 billion. */
 export const MAX_PRICE_KES = 100_000_000_000;
-export const TITLE_MIN = 10;
-export const TITLE_MAX = 120;
+const TITLE_MIN = 10;
+const TITLE_MAX = 120;
 export const DESCRIPTION_MIN = 30;
 export const DESCRIPTION_MAX = 4000;
 
@@ -94,7 +94,7 @@ export type DetailsInput = Pick<ListingFields, (typeof DETAILS_FIELDS)[number]>;
 export type ListingStep = "basics" | "details" | "photos";
 
 /** The submit checklist key for the photo requirement (prompt S4 decision 5). */
-export const PHOTOS_FIELD = "photos";
+const PHOTOS_FIELD = "photos";
 
 /** Which step fixes a field, for the preview checklist. */
 export function stepForField(field: string): ListingStep {
@@ -362,7 +362,7 @@ export const photoAltSchema = z
   .max(PHOTO_ALT_MAX, { error: `Use ${PHOTO_ALT_MAX} characters or fewer.` });
 
 /** Plain-language labels for the preview checklist. */
-export const FIELD_LABELS: Record<keyof ListingFields, string> = {
+const FIELD_LABELS: Record<keyof ListingFields, string> = {
   title: "Title",
   listingType: "Listing type",
   category: "Property category",

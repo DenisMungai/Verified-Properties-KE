@@ -723,8 +723,9 @@ location-privacy rule applies.
 **Operations**
 
 - [x] .env.example committed without secrets — placeholders only
-- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover, 31 by 2026-12-31,
-  including the live Paystack key (confirmed by the webhook probe above) and the Resend sender
+- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover, 31 by 2026-12-31;
+  23 after the eight unused `MPESA_*` secrets were deleted the same day. They include the live
+  Paystack key (confirmed by the webhook probe above) and the Resend sender
   (`RESEND_API_KEY`, `EMAIL_FROM`). Still to do: `RESEND_WEBHOOK_SECRET`, set in run-sheet step 4a
   before the email webhooks are pushed, and the sender proven by step 5a
 - [x] Backup and restore rehearsed — 2026-11-11 (`OPERATIONS.md` §4; incident note on the

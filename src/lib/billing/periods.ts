@@ -1,10 +1,10 @@
 import {
   BILLING_PERIOD_DAYS,
-  DAY_MS,
   GRACE_DAYS,
   PAID_SUBSCRIPTION_STATUSES,
   type SubscriptionStatus,
 } from "./constants";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Billing-period maths (plan v2.0 §4). Pure: every function takes `now` or the dates it needs and

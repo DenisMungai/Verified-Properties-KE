@@ -4,13 +4,12 @@ import type { DbExecutor } from "@/db/executor";
 import { listingReports, properties, users } from "@/db/schema";
 import type { ReportInput } from "@/lib/validation/engagement";
 import { manageableBy } from "./listings";
+import { isUuid } from "@/lib/uuid";
 
 /** Listing reports (prompt S8 decision 5). One open report per person per listing (unique index). */
 
 const p = properties;
 const r = listingReports;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const OPEN_REPORT_STATUSES = ["open", "reviewing"] as const;
 
@@ -22,7 +21,7 @@ export async function createReport(
   propertyId: string,
   input: ReportInput,
 ): Promise<ReportResult> {
-  if (!UUID.test(propertyId)) return { ok: false, reason: "unavailable" };
+  if (!isUuid(propertyId)) return { ok: false, reason: "unavailable" };
   const [property] = await db
     .select({ mine: sql<boolean>`${manageableBy(reporterId)}` })
     .from(p)

@@ -13,7 +13,8 @@ import type { JobDeps } from "@/lib/jobs/types";
 import { createMemoryWakeGate, type WakeGate } from "@/lib/jobs/wake";
 import { nextMessageAlertAt } from "@/db/queries/message-alerts";
 import { nextRetryableDeliveryAt } from "@/db/queries/notification-deliveries";
-import { ALERT_DELAY_MIN, MINUTE_MS } from "@/lib/notifications/constants";
+import { ALERT_DELAY_MIN } from "@/lib/notifications/constants";
+import { MINUTE_MS } from "@/lib/time";
 
 /**
  * S16 notifications against the Neon test branch (TEST_DATABASE_URL), with a movable clock and a

@@ -1,5 +1,6 @@
-import { BILLING_PERIOD_DAYS, DAY_MS, PAID_SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./constants";
+import { BILLING_PERIOD_DAYS, PAID_SUBSCRIPTION_STATUSES, type SubscriptionStatus } from "./constants";
 import { graceEndsAt, subscriptionPhase, type SubscriptionTiming } from "./periods";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Admin credits (prompt S10 decision 7): days added to a paid period, never shillings and never a
@@ -9,7 +10,7 @@ import { graceEndsAt, subscriptionPhase, type SubscriptionTiming } from "./perio
 /** Goodwill credits from the subscription panel. */
 export const MAX_GOODWILL_CREDIT_DAYS = 30;
 /** Matches the `billing_audit_log_credit_days_range` check. */
-export const MAX_CREDIT_DAYS = 365;
+const MAX_CREDIT_DAYS = 365;
 
 /**
  * Days a payment that bought nothing is worth on the plan in force: 30 days per plan price,

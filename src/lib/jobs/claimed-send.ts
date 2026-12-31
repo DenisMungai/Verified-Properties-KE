@@ -10,7 +10,7 @@ import type { JobName } from "./types";
  * so the retry budget survives the configuration fault that caused it.
  */
 
-export type SendStatus = "sent" | "failed" | "skipped";
+type SendStatus = "sent" | "failed" | "skipped";
 
 /** `unavailable` means nothing was sent and nothing could have been. */
 export type SendOutcome = { status: SendStatus; error?: string } | { status: "unavailable" };

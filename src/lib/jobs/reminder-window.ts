@@ -1,4 +1,4 @@
-import { DAY_MS } from "@/lib/billing/constants";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Which renewal reminder is due (plan v2.0 §4; prompt S9 decision 7). Pure.

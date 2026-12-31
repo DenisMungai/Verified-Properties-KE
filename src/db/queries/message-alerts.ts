@@ -3,14 +3,13 @@ import { and, asc, eq, gt, gte, isNull, lte, sql, type SQLWrapper } from "drizzl
 import { alias } from "drizzle-orm/pg-core";
 import type { DbExecutor } from "@/db/executor";
 import { conversations as c, messages as m, notificationDeliveries as nd, properties as p, userBlocks, users } from "@/db/schema";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * New-message alert reads (prompt S16 decision 2). An unread streak is a sender's unread,
  * not-removed messages in one conversation; its first message (within the 24-hour window) is the
  * dedupe key. Everything else the sender needs (skip reasons, unread count, title) comes back too.
  */
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface MessageAlert {
   conversationId: string;
@@ -46,6 +45,29 @@ function otherThan(senderUserId: SQLWrapper) {
 }
 
 /**
+ * Each sender's first unread, not-removed message per conversation since `from`: the start of
+ * every unread streak. Shared by `dueMessageAlerts` and `nextMessageAlertAt`, which must agree.
+ */
+function firstUnreadMessages(db: DbExecutor, from: Date) {
+  return db
+    .selectDistinctOn([m.conversationId, m.senderUserId], {
+      conversationId: m.conversationId,
+      senderUserId: m.senderUserId,
+      messageId: m.id,
+      firstAt: m.createdAt,
+    })
+    .from(m)
+    .where(and(isNull(m.readAt), isNull(m.removedAt), gte(m.createdAt, from)))
+    .orderBy(m.conversationId, m.senderUserId, asc(m.createdAt), asc(m.id))
+    .as("first_unread");
+}
+
+/** No alert has been recorded yet for this streak and recipient. */
+function noAlertSent(messageId: SQLWrapper, recipientUserId: SQLWrapper) {
+  return sql`not exists (select 1 from ${nd} where ${nd.kind} = 'message_alert' and ${nd.ref} = ${messageId}::text and ${nd.recipientUserId} = ${recipientUserId})`;
+}
+
+/**
  * Streaks whose first message (within the window) is between `window.from` and `window.dueBefore`
  * and that have no delivery row yet, oldest first.
  */
@@ -54,17 +76,7 @@ export async function dueMessageAlerts(
   window: { from: Date; dueBefore: Date },
   limit: number,
 ): Promise<MessageAlert[]> {
-  const first = db
-    .selectDistinctOn([m.conversationId, m.senderUserId], {
-      conversationId: m.conversationId,
-      senderUserId: m.senderUserId,
-      messageId: m.id,
-      firstAt: m.createdAt,
-    })
-    .from(m)
-    .where(and(isNull(m.readAt), isNull(m.removedAt), gte(m.createdAt, window.from)))
-    .orderBy(m.conversationId, m.senderUserId, asc(m.createdAt), asc(m.id))
-    .as("first_unread");
+  const first = firstUnreadMessages(db, window.from);
 
   const rows = await db
     .select({
@@ -86,7 +98,7 @@ export async function dueMessageAlerts(
     .where(
       and(
         lte(first.firstAt, window.dueBefore),
-        sql`not exists (select 1 from ${nd} where ${nd.kind} = 'message_alert' and ${nd.ref} = ${first.messageId}::text and ${nd.recipientUserId} = ${users.id})`,
+        noAlertSent(first.messageId, users.id),
       ),
     )
     .orderBy(asc(first.firstAt))
@@ -100,17 +112,7 @@ export async function dueMessageAlerts(
  * the job can re-arm its marker at the moment the next streak becomes alertable. Null when none.
  */
 export async function nextMessageAlertAt(db: DbExecutor, window: { from: Date; dueBefore: Date }): Promise<Date | null> {
-  const first = db
-    .selectDistinctOn([m.conversationId, m.senderUserId], {
-      conversationId: m.conversationId,
-      senderUserId: m.senderUserId,
-      messageId: m.id,
-      firstAt: m.createdAt,
-    })
-    .from(m)
-    .where(and(isNull(m.readAt), isNull(m.removedAt), gte(m.createdAt, window.from)))
-    .orderBy(m.conversationId, m.senderUserId, asc(m.createdAt), asc(m.id))
-    .as("first_unread");
+  const first = firstUnreadMessages(db, window.from);
 
   const [row] = await db
     .select({ firstAt: first.firstAt })
@@ -120,7 +122,7 @@ export async function nextMessageAlertAt(db: DbExecutor, window: { from: Date; d
     .where(
       and(
         gt(first.firstAt, window.dueBefore),
-        sql`not exists (select 1 from ${nd} where ${nd.kind} = 'message_alert' and ${nd.ref} = ${first.messageId}::text and ${nd.recipientUserId} = ${users.id})`,
+        noAlertSent(first.messageId, users.id),
       ),
     )
     .orderBy(asc(first.firstAt))
@@ -130,7 +132,7 @@ export async function nextMessageAlertAt(db: DbExecutor, window: { from: Date; d
 
 /** The current state of one streak, for a retry. Null when the message or recipient is gone. */
 export async function messageAlertState(db: DbExecutor, messageId: string, recipientUserId: string): Promise<MessageAlert | null> {
-  if (!UUID.test(messageId)) return null;
+  if (!isUuid(messageId)) return null;
   const [row] = await db
     .select({
       conversationId: m.conversationId,

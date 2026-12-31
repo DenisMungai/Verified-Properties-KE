@@ -1,4 +1,5 @@
 import { formatNairobiDate } from "@/lib/format";
+import type { PaymentMethod, PaymentStatus } from "./constants";
 
 /**
  * What the "Check your phone" / card status screen may know about a payment (prompt S6 decision
@@ -6,10 +7,7 @@ import { formatNairobiDate } from "@/lib/format";
  * descriptions or raw callbacks. Client-safe.
  */
 
-export type PaymentState = "waiting" | "confirmed" | "failed" | "cancelled" | "flagged" | "refunded" | "credited";
-
-/** Every `payments.status` value; `refunded` and `credited` are admin resolutions (prompt S10). */
-export type PaymentRowStatus = "pending" | "confirmed" | "failed" | "cancelled" | "flagged" | "refunded" | "credited";
+type PaymentState = "waiting" | "confirmed" | "failed" | "cancelled" | "flagged" | "refunded" | "credited";
 
 export interface PaymentView {
   state: PaymentState;
@@ -22,8 +20,8 @@ export interface PaymentView {
 }
 
 export function paymentView(row: {
-  method: "stk_push" | "c2b_paybill" | "manual" | "card";
-  status: PaymentRowStatus;
+  method: PaymentMethod;
+  status: PaymentStatus;
   resultDesc: string | null;
   invoiceNumber: string;
   planName: string;

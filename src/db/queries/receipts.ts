@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
+import type { PaymentMethod } from "@/lib/billing/constants";
 import {
   agencies,
   agencyMembers,
@@ -27,7 +28,7 @@ export interface ReceiptData {
   paidAt: Date;
   /** The lister or agency the plan belongs to. */
   accountName: string;
-  method: "stk_push" | "c2b_paybill" | "manual" | "card";
+  method: PaymentMethod;
   mpesaReceipt: string | null;
   providerReference: string | null;
   cardBrand: string | null;

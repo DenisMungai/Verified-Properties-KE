@@ -22,37 +22,8 @@ import {
   S3Client,
   type CORSRule,
 } from "@aws-sdk/client-s3";
-
-/**
- * Arg parsing and the exit wrapper are inlined rather than taken from `./lib/mpesa-script`: that
- * module imports the database, email and rate-limit layers, which need `--conditions=react-server`
- * and a full server env. This script must run with nothing but the STORAGE_* values set.
- */
-function parseArgs(argv: string[]): Record<string, string> {
-  const flags: Record<string, string> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (!arg.startsWith("--")) continue;
-    const next = argv[i + 1];
-    if (next !== undefined && !next.startsWith("--")) {
-      flags[arg.slice(2)] = next;
-      i++;
-    } else {
-      flags[arg.slice(2)] = "true";
-    }
-  }
-  return flags;
-}
-
-function run(name: string, main: () => Promise<number>): void {
-  main().then(
-    (code) => process.exit(code),
-    (error: unknown) => {
-      console.error(`${name} failed:`, error instanceof Error ? error.message : "unknown error");
-      process.exit(1);
-    },
-  );
-}
+// Not `./lib/script`: that loads the database and needs a full server env; this script needs only STORAGE_*.
+import { parseArgs, run } from "./lib/cli";
 
 /** Headers the browser sends on an upload, per bucket. */
 const REQUIRED_HEADERS = {
@@ -107,7 +78,7 @@ function missing(rules: CORSRule[], kind: keyof typeof REQUIRED_HEADERS): string
 }
 
 run("storage-cors", async () => {
-  const flags = parseArgs(process.argv.slice(2));
+  const { flags } = parseArgs(process.argv.slice(2));
   const endpoint = process.env.STORAGE_S3_ENDPOINT;
   const accessKeyId = process.env.STORAGE_ACCESS_KEY_ID;
   const secretAccessKey = process.env.STORAGE_SECRET_ACCESS_KEY;

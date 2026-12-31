@@ -9,7 +9,7 @@ import { BILLING_REASON_MAX, BILLING_REASON_MIN } from "@/lib/validation/billing
 
 type Action = (state: ActionState, formData: FormData) => Promise<ActionState>;
 
-export interface AdminFieldSpec {
+interface AdminFieldSpec {
   name: string;
   label: string;
   hint?: string;

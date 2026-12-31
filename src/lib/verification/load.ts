@@ -8,7 +8,7 @@ import { canStartRereview, requiredDocumentTypes, type DocumentType } from "./ru
 import { listerView, type CreditFact, type ListerView } from "./view";
 
 /** Documents as the lister sees them: no storage keys, never a download link. */
-export interface ListerDocument {
+interface ListerDocument {
   id: string;
   documentType: string;
   fileName: string;

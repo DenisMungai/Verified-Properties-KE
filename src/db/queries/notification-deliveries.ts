@@ -5,12 +5,12 @@ import { notificationDeliveries as nd } from "@/db/schema";
 import {
   DELIVERY_MAX_ATTEMPTS,
   DELIVERY_RETENTION_DAYS,
-  MINUTE_MS,
   RETRY_BACKOFF_MIN,
   STUCK_PENDING_MIN,
   type DeliveryKind,
   type DeliveryStatus,
 } from "@/lib/notifications/constants";
+import { MINUTE_MS } from "@/lib/time";
 
 /**
  * Delivery bookkeeping (prompt S16 decisions 3–5). A sender claims the row first; only the

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAX_GOODWILL_CREDIT_DAYS } from "@/lib/billing/credit";
 import { normalizeKenyanPhone } from "@/lib/kenya";
-import { PHONE_ERROR } from "./engagement";
+import { optionalKenyanPhone } from "./phone";
 
 /**
  * Billing admin input (prompt S10). Only the keys named here are read. Amounts for Paybill money
@@ -15,11 +15,11 @@ export const SEARCH_MAX = 40;
 /** Generous upper bound for one plan payment, in whole KES. */
 const MAX_AMOUNT_KES = 1_000_000;
 
-export const INVOICE_NUMBER = /^VPK\d{7,9}$/;
+const INVOICE_NUMBER = /^VPK\d{7,9}$/;
 /** M-Pesa receipts (TransID): 10 upper-case letters and digits, at least one letter. */
-export const MPESA_RECEIPT = /^(?=.*[A-Z])[A-Z0-9]{10}$/;
+const MPESA_RECEIPT = /^(?=.*[A-Z])[A-Z0-9]{10}$/;
 
-export const billingReasonSchema = z
+const billingReasonSchema = z
   .string()
   .trim()
   .min(BILLING_REASON_MIN, { error: `Write at least ${BILLING_REASON_MIN} characters so the next admin understands why.` })
@@ -27,44 +27,33 @@ export const billingReasonSchema = z
 
 export const idSchema = z.uuid({ error: "We couldn't find that item." });
 
-export const receiptSchema = z
+const receiptSchema = z
   .string()
   .trim()
   .toUpperCase()
   .regex(MPESA_RECEIPT, { error: "Enter the 10-character M-Pesa receipt, e.g. SGR7ABC123." });
 
-export const invoiceNumberSchema = z
+const invoiceNumberSchema = z
   .string()
   .trim()
   .toUpperCase()
   .regex(INVOICE_NUMBER, { error: "Enter an invoice number like VPK0000123." });
 
-export const amountKesSchema = z.coerce
+const amountKesSchema = z.coerce
   .number({ error: "Enter the amount in whole shillings." })
   .int({ error: "Enter the amount in whole shillings." })
   .min(1, { error: "Enter the amount in whole shillings." })
   .max(MAX_AMOUNT_KES, { error: "That amount is too large for one plan payment." });
 
 /** M-Pesa reversal or B2C receipt, or the Paystack refund id. */
-export const refundReferenceSchema = z
+const refundReferenceSchema = z
   .string()
   .trim()
   .min(4, { error: "Enter the refund reference from M-Pesa or Paystack." })
   .max(100, { error: "Use at most 100 characters." })
   .regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/, { error: "Use letters, digits, spaces, dots, dashes or slashes." });
 
-const optionalPhone = z
-  .string()
-  .trim()
-  .transform((value, ctx) => {
-    if (value === "") return null;
-    const normalized = normalizeKenyanPhone(value);
-    if (!normalized) {
-      ctx.addIssue({ code: "custom", message: PHONE_ERROR });
-      return z.NEVER;
-    }
-    return normalized.e164;
-  });
+const optionalPhone = optionalKenyanPhone();
 
 /** Money proven on the statement (Activate on a flagged payment). Blank fields use the stored callback. */
 export const activateSchema = z.object({

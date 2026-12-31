@@ -18,5 +18,3 @@ export function getDb() {
   db ??= create();
   return db;
 }
-
-export { schema };

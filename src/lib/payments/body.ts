@@ -5,7 +5,7 @@
  */
 
 /** Gateway webhooks are a few KB; anything bigger is not from the gateway. */
-export const MAX_CALLBACK_BYTES = 32 * 1024;
+const MAX_CALLBACK_BYTES = 32 * 1024;
 
 export type RawBodyResult = { ok: true; raw: Buffer } | { ok: false; status: 400 | 413 };
 

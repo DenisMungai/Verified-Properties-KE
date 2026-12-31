@@ -55,7 +55,7 @@ async function statusChange(
 }
 
 /** Marks a pending payment flagged. Nothing is activated; an admin resolves it (S10). */
-export async function flagPayment(
+async function flagPayment(
   tx: DbExecutor,
   payment: Payment,
   reason: FlagReason,
@@ -66,15 +66,7 @@ export async function flagPayment(
   return { outcome: "flagged", reason };
 }
 
-/** Locks a pending payment and flags it (callback and query disagree, missing receipt). */
-export async function flagPendingPayment(tx: DbExecutor, paymentId: string, reason: FlagReason): Promise<ConfirmOutcome> {
-  const payment = await lockPayment(tx, paymentId);
-  if (!payment) return { outcome: "not_found" };
-  if (payment.status !== "pending") return { outcome: "not_pending", status: payment.status };
-  return flagPayment(tx, payment, reason);
-}
-
-/** A failed or cancelled STK payment, once the query agrees with the callback. */
+/** Closes a pending payment as cancelled or failed, once the gateway has said so. */
 export async function closePayment(
   tx: DbExecutor,
   paymentId: string,
@@ -83,7 +75,7 @@ export async function closePayment(
   const payment = await lockPayment(tx, paymentId);
   if (!payment) return { outcome: "not_found" };
   if (payment.status !== "pending") return { outcome: "not_pending", status: payment.status };
-  // Failed attempts never hold a receipt; Safaricom sends none, but be certain.
+  // Failed attempts never hold a receipt.
   await updatePayment(tx, payment.id, { status, mpesaReceipt: null });
   await statusChange(tx, payment, { entity: "payment", from: payment.status, to: status, resultCode: payment.resultCode });
   return { outcome: "closed", status };

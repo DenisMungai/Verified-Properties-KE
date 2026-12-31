@@ -38,7 +38,7 @@ export interface RunOptions {
 
 const KINDS: readonly AutocompleteKind[] = ["short", "long"];
 
-export function providerOfApi(api: AutocompleteApi): ProviderId {
+function providerOfApi(api: AutocompleteApi): ProviderId {
   return api === "google" ? "google" : "mapbox";
 }
 

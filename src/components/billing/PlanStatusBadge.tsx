@@ -1,11 +1,11 @@
 import { Badge, type BadgeTone } from "@/components/ui";
-import { DAY_MS } from "@/lib/billing/constants";
+import { DAY_MS } from "@/lib/time";
 import type { SubscriptionPhase } from "@/lib/billing/periods";
 
 /** "Renew soon" from this many days before the period end (matches the S9 reminder). */
 const RENEW_SOON_DAYS = 5;
 
-export function planStatus(
+function planStatus(
   phase: SubscriptionPhase,
   periodEnd: Date | null,
   now: Date,

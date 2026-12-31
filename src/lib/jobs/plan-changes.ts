@@ -1,11 +1,12 @@
 import "server-only";
 import { dueDowngradeIds, lockPoolActiveListings } from "@/db/queries/jobs";
 import { getPlan, lockSubscription, ownerOf, recordPaymentEvent, updateSubscription } from "@/db/queries/payments";
-import { DAY_MS, GRACE_DAYS } from "@/lib/billing/constants";
+import { GRACE_DAYS } from "@/lib/billing/constants";
 import { pickListingsToKeep } from "@/lib/billing/entitlements";
 import { applyKeepSelection } from "@/lib/billing/plan-schedule";
 import { Counter } from "./counter";
 import type { JobDeps, JobResult } from "./types";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Downgrades in force (prompt S6 decisions 3–4; S9 decision 6). The lister has 3 days from the
@@ -18,7 +19,7 @@ import type { JobDeps, JobResult } from "./types";
 const BATCH = 100;
 
 /** How long the lister has to choose after the change date (the same 3 days as grace). */
-export const CHOOSE_WINDOW_MS = GRACE_DAYS * DAY_MS;
+const CHOOSE_WINDOW_MS = GRACE_DAYS * DAY_MS;
 
 type Outcome = { kind: "skipped" } | { kind: "applied"; autoPicked: boolean; paused: number; toDraft: number };
 

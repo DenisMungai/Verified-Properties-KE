@@ -2,18 +2,17 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { favorites, properties } from "@/db/schema";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Saved listings (prompt S8 decision 6). Saving needs a published listing; unsaving always works,
  * so a paused listing can still be removed. Repeating either is harmless.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export type FavoriteResult = { ok: true; saved: boolean } | { ok: false; reason: "unavailable" };
 
 export async function setFavorite(db: DbExecutor, userId: string, propertyId: string, saved: boolean): Promise<FavoriteResult> {
-  if (!UUID.test(propertyId)) return { ok: false, reason: "unavailable" };
+  if (!isUuid(propertyId)) return { ok: false, reason: "unavailable" };
   if (!saved) {
     await db.delete(favorites).where(and(eq(favorites.userId, userId), eq(favorites.propertyId, propertyId)));
     return { ok: true, saved: false };

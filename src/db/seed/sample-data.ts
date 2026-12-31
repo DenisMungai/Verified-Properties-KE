@@ -24,8 +24,8 @@ export const SAMPLE_REJECTION_REASON = "SAMPLE: seeded rejected listing for the 
 /** Stored on every sample payment as its `raw_callback`. */
 export const SAMPLE_PAYMENT_MARKER = { sample: true, source: "db:seed" } as const;
 
-export type SampleListingPlan = "starter" | "pro";
-export type SampleStatus = "published" | "draft" | "pending_review" | "rejected";
+type SampleListingPlan = "starter" | "pro";
+type SampleStatus = "published" | "draft" | "pending_review" | "rejected";
 
 /** Files in scripts/seed-assets/ (without `.webp`). */
 export type SampleAsset =
@@ -106,7 +106,7 @@ export const SAMPLE_LISTERS: SampleLister[] = [
   },
 ];
 
-export const PHOTO_ALT: Record<SampleAsset, string> = {
+const PHOTO_ALT: Record<SampleAsset, string> = {
   "commercial-office": "glass-fronted office building on a tree-lined street",
   "kilimani-apartments": "modern apartment block with balconies and a landscaped lawn",
   "nairobi-townhouse": "townhouse with a stone facade and a front garden",

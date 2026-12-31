@@ -20,7 +20,7 @@ export type ListingStatus = (typeof LISTING_STATUSES)[number];
 export type ListingType = "sale" | "rent";
 
 /** Statuses in which a lister may edit details. */
-export const LISTER_EDITABLE_STATUSES = [
+const LISTER_EDITABLE_STATUSES = [
   "draft",
   "rejected",
   "pending_review",
@@ -29,7 +29,7 @@ export const LISTER_EDITABLE_STATUSES = [
 ] as const satisfies readonly ListingStatus[];
 
 /** Statuses a lister may submit from (to published or pending_review). */
-export const SUBMITTABLE_STATUSES = ["draft", "rejected"] as const satisfies readonly ListingStatus[];
+const SUBMITTABLE_STATUSES = ["draft", "rejected"] as const satisfies readonly ListingStatus[];
 
 export function isEditableByLister(status: ListingStatus): boolean {
   return (LISTER_EDITABLE_STATUSES as readonly ListingStatus[]).includes(status);
@@ -76,7 +76,7 @@ export function canDeleteDraft(row: { status: ListingStatus; publishedAt: Date |
 }
 
 /** Changing any of these on a published listing sends an unverified lister's listing back to review. */
-export const MATERIAL_FIELDS = [
+const MATERIAL_FIELDS = [
   "title",
   "description",
   "category",

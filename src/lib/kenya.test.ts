@@ -7,8 +7,8 @@ import {
 } from "./kenya";
 
 describe("normalizeKenyanPhone", () => {
-  const safaricom = { e164: "+254712345678", daraja: "254712345678" };
-  const zeroOne = { e164: "+254112345678", daraja: "254112345678" };
+  const safaricom = { e164: "+254712345678" };
+  const zeroOne = { e164: "+254112345678" };
 
   it.each([
     "0712345678",

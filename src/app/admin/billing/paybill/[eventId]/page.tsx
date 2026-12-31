@@ -2,7 +2,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { ArrowLeft } from "lucide-react";
 import { applyPaybillAction, refundPaybillAction } from "@/app/admin/billing/actions";
 import { AdminGate } from "@/components/admin/AdminGate";
 import { AdminActionForm } from "@/components/admin/billing/AdminActionForm";
@@ -17,6 +16,7 @@ import { ADMIN_ROLES } from "@/lib/roles";
 import { single, type SearchParams } from "@/lib/search-params";
 import { requireRole } from "@/lib/session";
 import { idSchema } from "@/lib/validation/billing-admin";
+import { BackLink } from "@/components/admin/BackLink";
 
 type Params = Promise<{ eventId: string }>;
 
@@ -124,10 +124,7 @@ export default function PaybillEventPage({ params, searchParams }: { params: Par
     <Suspense fallback={<Skeleton className="h-96" />}>
       <AdminGate roles={ADMIN_ROLES} next="/admin/billing">
         <div className="flex flex-col gap-6">
-          <Link href="/admin/billing" className="-my-3 inline-flex min-h-control items-center gap-1 self-start text-small font-medium text-emerald-700 hover:underline">
-            <ArrowLeft aria-hidden="true" className="size-4" />
-            Back to billing
-          </Link>
+          <BackLink href="/admin/billing">Back to billing</BackLink>
           <h1 className="text-display-sm">Unmatched Paybill payment</h1>
           <Suspense fallback={<Skeleton className="h-96" />}>
             <Paybill params={params} searchParams={searchParams} />

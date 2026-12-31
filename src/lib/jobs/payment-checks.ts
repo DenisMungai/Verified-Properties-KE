@@ -1,6 +1,6 @@
 import "server-only";
 import { hasOpenPendingPayments, pendingCardPayments } from "@/db/queries/jobs";
-import { DAY_MS } from "@/lib/billing/constants";
+import { MINUTE_MS, DAY_MS } from "@/lib/time";
 import { closeStaleCardPayment, DECLINED_STATUSES, settleCardPayment } from "@/lib/card/settle-card";
 import { Counter } from "./counter";
 import type { JobDeps, JobResult } from "./types";
@@ -11,13 +11,12 @@ import type { JobDeps, JobResult } from "./types";
  * say-so.
  */
 
-const MINUTE_MS = 60 * 1000;
 
-export const CARD_VERIFY_AFTER_MS = 15 * MINUTE_MS;
+const CARD_VERIFY_AFTER_MS = 15 * MINUTE_MS;
 /** A card attempt still open after this is closed once Verify still says it didn't succeed. */
-export const CARD_STALE_AFTER_MS = DAY_MS;
+const CARD_STALE_AFTER_MS = DAY_MS;
 /** Older pending payments are left to reconciliation's `stuck_pending` list. */
-export const CHECK_WINDOW_MS = 3 * DAY_MS;
+const CHECK_WINDOW_MS = 3 * DAY_MS;
 
 const CARD_BATCH = 10;
 

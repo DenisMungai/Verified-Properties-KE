@@ -41,7 +41,7 @@ export async function VerificationPrice({ className }: { className?: string }) {
 }
 
 /** Where "Get verified" goes: the verification page, through sign-in when signed out. */
-export async function getVerifiedHref(): Promise<string> {
+async function getVerifiedHref(): Promise<string> {
   const user = await getCurrentUser();
   return user ? VERIFICATION_PATH : signInPath(VERIFICATION_PATH);
 }

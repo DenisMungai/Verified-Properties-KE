@@ -7,14 +7,14 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_BADGES,
   flagReasonLabel,
-  type AdminPaymentStatus,
 } from "@/lib/billing/admin-view";
+import type { PaymentStatus } from "@/lib/billing/constants";
 import { formatKes, formatNairobiDateTime } from "@/lib/format";
 import { displayKenyanPhone } from "@/lib/kenya";
 
 /** Billing admin tables and lists (prompt S10), in the moderation queue's row style. */
 
-export function PaymentStatusBadge({ status }: { status: AdminPaymentStatus }) {
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   const badge = PAYMENT_STATUS_BADGES[status];
   return <Badge tone={badge.tone}>{badge.label}</Badge>;
 }

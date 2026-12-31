@@ -1,5 +1,6 @@
 import { NAIROBI_TIME_ZONE, formatNairobiDate } from "@/lib/format";
 import { nairobiDay } from "@/lib/stats/engagement";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Message times in Nairobi (prompt S15 UI). Pure functions of the dates passed in, so the
@@ -13,7 +14,6 @@ const timeFormatter = new Intl.DateTimeFormat("en-KE", {
   hour12: false,
 });
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** "14:05" in Nairobi time. */
 export function formatNairobiTime(date: Date): string {

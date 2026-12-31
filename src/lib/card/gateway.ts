@@ -15,7 +15,7 @@ export interface CardInitRequest {
 export type CardInitResult = { ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string };
 
 /** Gateway transaction states, as Paystack reports them. Anything unknown is treated as pending. */
-export type CardTransactionStatus = "success" | "failed" | "abandoned" | "reversed" | "ongoing" | "pending" | "queued" | "processing";
+type CardTransactionStatus = "success" | "failed" | "abandoned" | "reversed" | "ongoing" | "pending" | "queued" | "processing";
 
 export type CardVerifyResult =
   | {

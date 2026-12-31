@@ -3,6 +3,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { agencies, listerProfiles, properties, propertyImages } from "@/db/schema";
 import { listerAvatarKeySql, publishedOnly } from "./public-listings";
+import { listingContentColumns } from "./listing-columns";
 
 /**
  * The public listing detail page (prompt S8 decision 7). Published rows only. Coordinates, review
@@ -16,25 +17,7 @@ const pi = propertyImages;
 const detailColumns = {
   id: p.id,
   slug: p.slug,
-  title: p.title,
-  description: p.description,
-  listingType: p.listingType,
-  category: p.category,
-  subtype: p.subtype,
-  priceKes: p.priceKes,
-  rentPeriod: p.rentPeriod,
-  bedrooms: p.bedrooms,
-  bathrooms: p.bathrooms,
-  areaSqm: p.areaSqm,
-  landSize: p.landSize,
-  landSizeUnit: p.landSizeUnit,
-  furnished: p.furnished,
-  parkingSpaces: p.parkingSpaces,
-  amenities: p.amenities,
-  zoningNotes: p.zoningNotes,
-  county: p.county,
-  town: p.town,
-  neighbourhood: p.neighbourhood,
+  ...listingContentColumns,
   /** Whether a Google Maps link exists. The link itself is read by `getListingMapUrl`, after the contact rule. */
   hasMapLink: sql<boolean>`${p.mapUrl} is not null`,
   publishedAt: p.publishedAt,

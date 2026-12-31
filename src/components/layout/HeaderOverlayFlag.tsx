@@ -7,10 +7,10 @@ import { useEffect, useState } from "react";
 const CLEAR_SCROLL_LIMIT = 16;
 
 /** Pages whose photo runs up behind the header: only the home hero (auth pages use the solid header). */
-export const CLEAR_HEADER_PATHS: ReadonlySet<string> = new Set(["/"]);
+const CLEAR_HEADER_PATHS: ReadonlySet<string> = new Set(["/"]);
 
 /** Pages shown without the site header and footer: the auth pages (the owner's call, 2026-12-30). */
-export const CHROME_HIDDEN_PATHS: ReadonlySet<string> = new Set([
+const CHROME_HIDDEN_PATHS: ReadonlySet<string> = new Set([
   "/sign-in",
   "/sign-up",
   "/forgot-password",

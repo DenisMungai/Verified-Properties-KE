@@ -25,7 +25,7 @@ import { PURCHASE_MESSAGES, planTerms, resolvePurchase, type PurchaseRefusal } f
 
 type Deps = Pick<BillingDeps, "db" | "withTransaction" | "now">;
 
-export type ScheduleCode = PurchaseRefusal | "no_plan" | "not_downgrade" | "nothing_scheduled" | "not_over_limit" | "invalid_choice";
+type ScheduleCode = PurchaseRefusal | "no_plan" | "not_downgrade" | "nothing_scheduled" | "not_over_limit" | "invalid_choice";
 
 export type ScheduleResult = { ok: true; changeAt: Date | null } | { ok: false; code: ScheduleCode; message: string };
 

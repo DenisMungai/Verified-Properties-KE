@@ -93,7 +93,6 @@ export function e2eProcessEnv(): NodeJS.ProcessEnv {
     PROD_DATABASE_URL_UNPOOLED: "",
     NEXT_PUBLIC_APP_URL: E2E_ORIGIN,
     NEXT_DIST_DIR: E2E_DIST_DIR,
-    // M-Pesa simulator: no Daraja credentials, callbacks to the e2e server, no IP allowlist.
     // Local disk storage, in-memory rate limits, emails printed to the log.
     STORAGE_S3_ENDPOINT: "",
     STORAGE_ACCESS_KEY_ID: "",

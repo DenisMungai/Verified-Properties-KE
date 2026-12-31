@@ -22,19 +22,19 @@ export interface DecisionDeps {
   now: () => Date;
 }
 
-export type DecisionRefusal = "not_found" | "conflict" | "self_review";
+type DecisionRefusal = "not_found" | "conflict" | "self_review";
 
-export const DECISION_MESSAGES: Record<DecisionRefusal, string> = {
+const DECISION_MESSAGES: Record<DecisionRefusal, string> = {
   not_found: "We couldn't find that verification request.",
   conflict: "Someone already decided this. Reload to see the latest.",
   self_review: "You can't decide on your own verification. Ask another admin.",
 };
 
 /** What happened to the fee on a rejection. */
-export type CreditOutcome = { kind: "credited"; days: number } | { kind: "skipped"; cause: CreditSkipCause };
-export type CreditSkipCause = "no_payment" | "listing_plan_inactive" | "credit_too_small";
+type CreditOutcome = { kind: "credited"; days: number } | { kind: "skipped"; cause: CreditSkipCause };
+type CreditSkipCause = "no_payment" | "listing_plan_inactive" | "credit_too_small";
 
-export const CREDIT_SKIP_LABELS: Record<CreditSkipCause, string> = {
+const CREDIT_SKIP_LABELS: Record<CreditSkipCause, string> = {
   no_payment: "no confirmed payment was found for this review",
   listing_plan_inactive: "the lister's listing plan isn't active",
   credit_too_small: "the fee is worth less than one day of the listing plan",

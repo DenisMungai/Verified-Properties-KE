@@ -41,7 +41,7 @@ export class ImageRejectedError extends Error {
   }
 }
 
-export interface ProcessedVariant {
+interface ProcessedVariant {
   width: VariantWidth;
   body: Buffer;
   pixelWidth: number;

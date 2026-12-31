@@ -2,8 +2,8 @@ import "server-only";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DbExecutor } from "@/db/executor";
 import { agencyMembers, invoices, payments, plans, subscriptions } from "@/db/schema";
+import type { PaymentMethod, PaymentStatus } from "@/lib/billing/constants";
 import { subscriptionPhase, type SubscriptionPhase } from "@/lib/billing/periods";
-import type { PaymentRowStatus } from "@/lib/billing/payment-view";
 import { countActiveListings, getListingPool, getListingSubscription, type ListingPool, type Plan, type Subscription } from "./billing";
 import { getPlan, isAgencyAdmin } from "./payments";
 
@@ -115,8 +115,8 @@ export function visibleToUser(db: DbExecutor, userId: string) {
 
 export interface PaymentStatusRow {
   id: string;
-  method: "stk_push" | "c2b_paybill" | "manual" | "card";
-  status: PaymentRowStatus;
+  method: PaymentMethod;
+  status: PaymentStatus;
   /** Gateway status noted on a pending card payment ("failed", "abandoned", …). */
   resultDesc: string | null;
   hasCallback: boolean;

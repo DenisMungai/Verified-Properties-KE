@@ -1,7 +1,6 @@
+import { MINUTE_MS } from "@/lib/time";
 /** Notification limits (prompt S16 decision 13). Minutes and hours are wall-clock durations. */
 
-export const MINUTE_MS = 60 * 1000;
-export const HOUR_MS = 60 * MINUTE_MS;
 
 /** A message must stay unread this long before it's emailed, so someone reading in-app never is. */
 export const ALERT_DELAY_MIN = 5;

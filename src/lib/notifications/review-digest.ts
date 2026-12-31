@@ -1,4 +1,4 @@
-import { HOUR_MS } from "./constants";
+import { HOUR_MS } from "@/lib/time";
 
 /** Pure helpers for the moderators' digest (prompt S16 decision 6). */
 

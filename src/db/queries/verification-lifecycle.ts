@@ -135,8 +135,8 @@ export async function deleteRequestDocuments(tx: DbExecutor, requestId: string):
 /* Reminder bookkeeping (same rules as billing_reminders, prompt S9 decision 8) */
 /* -------------------------------------------------------------------------- */
 
-export type VerificationReminderKind = "30d" | "7d" | "expired";
-export type VerificationReminderChannel = "email" | "sms";
+type VerificationReminderKind = "30d" | "7d" | "expired";
+type VerificationReminderChannel = "email" | "sms";
 export type VerificationReminderStatus = "sent" | "failed" | "skipped";
 
 export interface VerificationReminderKey {

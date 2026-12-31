@@ -27,7 +27,7 @@ import {
   verificationAuditLog,
   verificationRequests,
 } from "@/db/schema";
-import { ACTIVE_LISTING_STATUSES, DAY_MS } from "@/lib/billing/constants";
+import { ACTIVE_LISTING_STATUSES } from "@/lib/billing/constants";
 import { nairobiDay } from "@/lib/stats/engagement";
 import { confirmPayment } from "@/lib/payments/confirm";
 import { listerRoleFor } from "@/lib/roles";
@@ -51,6 +51,7 @@ import {
   type SampleListing,
 } from "./sample-data";
 import { SANDBOX_PLANS } from "./sandbox-plans";
+import { DAY_MS } from "@/lib/time";
 
 /**
  * Seeding and removing the SAMPLE data (prompt S11 decisions 7–12). Payments go through the real
@@ -72,9 +73,9 @@ export interface SeedOptions {
   prefix?: string;
 }
 
-export type InsertResult = "inserted" | "existing";
+type InsertResult = "inserted" | "existing";
 
-export interface ListerSeedReport {
+interface ListerSeedReport {
   userId: string;
   user: InsertResult;
   listingPlan: "paid" | "existing";
@@ -106,7 +107,7 @@ const LIVE_SUBSCRIPTION_STATUSES = ["pending", "active", "past_due", "paused"] a
 const UPSCALE_SIDE = 1200;
 const REVIEW_VALID_MONTHS = 12;
 
-export function samplePrefix(options: SeedOptions = {}): string {
+function samplePrefix(options: SeedOptions = {}): string {
   const prefix = options.prefix ?? SAMPLE_ID_PREFIX;
   if (!prefix.startsWith(SAMPLE_ID_PREFIX) || !/^[a-z0-9-]+$/.test(prefix)) {
     throw new Error(`Sample prefix must start with "${SAMPLE_ID_PREFIX}" and use a-z, 0-9 and "-" only.`);
@@ -114,8 +115,8 @@ export function samplePrefix(options: SeedOptions = {}): string {
   return prefix;
 }
 
-export const sampleUserId = (prefix: string, lister: SampleLister) => `${prefix}${lister.key}`;
-export const sampleEmail = (userId: string) => `${userId}@${SAMPLE_EMAIL_DOMAIN}`;
+const sampleUserId = (prefix: string, lister: SampleLister) => `${prefix}${lister.key}`;
+const sampleEmail = (userId: string) => `${userId}@${SAMPLE_EMAIL_DOMAIN}`;
 export const sampleSlug = (prefix: string, listing: SampleListing) => `${prefix}${listing.key}`;
 
 /** Published plus in-review listings: the ones that use a plan slot. */
@@ -426,7 +427,7 @@ async function insertListing(
 }
 
 /** Sample view counters (prompt S13 decision 14): 0–40 a day for the last 60 Nairobi days. */
-export const SAMPLE_VIEW_DAYS = 60;
+const SAMPLE_VIEW_DAYS = 60;
 
 async function insertSampleViews(tx: DbExecutor, propertyId: string, now: Date): Promise<void> {
   // Deterministic per listing and day, so a re-seed of the same listing would write the same numbers.

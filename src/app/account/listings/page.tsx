@@ -17,9 +17,10 @@ import type { ActionState } from "@/lib/action-state";
 import { PUBLISH_BLOCK_MESSAGES, type PublishBlockReason } from "@/lib/billing/entitlements";
 import { formatNairobiDate } from "@/lib/format";
 import { single, type SearchParams } from "@/lib/search-params";
-import { DAY_MS, nairobiDay } from "@/lib/stats/engagement";
+import { nairobiDay } from "@/lib/stats/engagement";
 import { publicImageBaseUrl } from "@/lib/storage";
 import { requireLister } from "./guard";
+import { DAY_MS } from "@/lib/time";
 
 export const metadata: Metadata = { title: "My listings" };
 

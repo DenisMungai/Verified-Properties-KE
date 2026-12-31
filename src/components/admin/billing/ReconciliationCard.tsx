@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui";
-import { PAYMENT_METHOD_LABELS, type AdminPaymentMethod, type ReconciliationReport, type ReportCheck } from "@/lib/billing/admin-view";
+import { PAYMENT_METHOD_LABELS, type ReconciliationReport, type ReportCheck } from "@/lib/billing/admin-view";
+import type { PaymentMethod } from "@/lib/billing/constants";
 import { formatKes, formatNairobiDate, formatNairobiDateTime } from "@/lib/format";
 
 /** The latest nightly reconciliation report (prompt S10 decision 12; payload from S9). */
@@ -66,7 +67,7 @@ export function ReconciliationCard({ report }: { report: ReconciliationReport | 
                   {report.totals.byMethod.map((total) => (
                     <li key={total.method} className="flex justify-between gap-3">
                       <span className="text-slate-700">
-                        {PAYMENT_METHOD_LABELS[total.method as AdminPaymentMethod] ?? total.method} · {total.count}
+                        {PAYMENT_METHOD_LABELS[total.method as PaymentMethod] ?? total.method} · {total.count}
                       </span>
                       <span className="text-ink tabular">{formatKes(total.amountKes)}</span>
                     </li>

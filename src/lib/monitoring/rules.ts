@@ -5,8 +5,8 @@
 import { isOverdue } from "@/lib/jobs/admin-view";
 import { JOB_INTERVAL_MS } from "@/lib/jobs/schedules";
 import { JOB_NAMES, type JobName } from "@/lib/jobs/types";
+import { MINUTE_MS } from "@/lib/time";
 
-const MINUTE_MS = 60_000;
 
 /**
  * Card payments are judged by their confirmation: old enough for Paystack's webhook to have
@@ -18,9 +18,9 @@ const MINUTE_MS = 60_000;
 export const WEBHOOK_WINDOW_MS = 120 * MINUTE_MS;
 export const WEBHOOK_GRACE_MS = 15 * MINUTE_MS;
 /** Fewer confirmations than this in the window says nothing (no traffic is not an outage). */
-export const WEBHOOK_MIN_CONFIRMED = 2;
+const WEBHOOK_MIN_CONFIRMED = 2;
 /** Webhooks are "stalled" when at least this share of confirmations, and at least the minimum, got none. */
-export const WEBHOOK_MISSING_SHARE = 0.5;
+const WEBHOOK_MISSING_SHARE = 0.5;
 
 /**
  * Email delivery (prompt `resend-bounce-complaint-webhooks` decision 6). The monitor runs hourly,
@@ -31,12 +31,12 @@ export const WEBHOOK_MISSING_SHARE = 0.5;
  */
 export const EMAIL_EVENT_WINDOW_MS = 180 * MINUTE_MS;
 /** More complaints than this in the window fail the check. */
-export const EMAIL_MAX_COMPLAINTS = 0;
+const EMAIL_MAX_COMPLAINTS = 0;
 /** More permanent bounces than this in the window fail the check. */
-export const EMAIL_MAX_HARD_BOUNCES = 2;
+const EMAIL_MAX_HARD_BOUNCES = 2;
 
-export type CheckName = "database" | "jobs_overdue" | "jobs_failing" | "payment_webhooks" | "email_delivery";
-export type CheckState = "ok" | "fail";
+type CheckName = "database" | "jobs_overdue" | "jobs_failing" | "payment_webhooks" | "email_delivery";
+type CheckState = "ok" | "fail";
 
 export interface WebhookStats {
   /** Card payments confirmed in the judging window. */

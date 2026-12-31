@@ -15,7 +15,7 @@ import { maskEmail } from "./send";
 
 const SUBJECT_MAX = 200;
 
-export interface SvixHeaders {
+interface SvixHeaders {
   id: string;
   timestamp: string;
   signature: string;
@@ -60,7 +60,7 @@ function isDeliveryEvent(event: WebhookEventPayload): event is DeliveryEvent {
 }
 
 /** The stored row: masked recipient, no bounce message (it can quote the full address). */
-export function toEmailEventRow(webhookId: string, event: DeliveryEvent): EmailEventRow {
+function toEmailEventRow(webhookId: string, event: DeliveryEvent): EmailEventRow {
   const bounce = event.type === "email.bounced" ? event.data.bounce : undefined;
   return {
     webhookId,

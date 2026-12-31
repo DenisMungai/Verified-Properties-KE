@@ -1,5 +1,6 @@
 import type { BadgeTone } from "@/components/ui/Badge";
-import { JOB_RUN_STUCK_MIN, MINUTE_MS } from "@/lib/notifications/constants";
+import { JOB_RUN_STUCK_MIN } from "@/lib/notifications/constants";
+import { MINUTE_MS } from "@/lib/time";
 
 /** Pure view helpers for the admin Jobs & emails page (prompt S16 decisions 8 and 12). */
 

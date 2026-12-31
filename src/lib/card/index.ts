@@ -9,7 +9,7 @@ import { createPaystackGateway } from "./paystack";
 let gateway: CardGateway | undefined;
 
 /** Card settings, or null when cards are off here (no key, or a test key in production). */
-export function getCardSettings(): CardSettings | null {
+function getCardSettings(): CardSettings | null {
   return cardSettingsFor(getServerEnv());
 }
 

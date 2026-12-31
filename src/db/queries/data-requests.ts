@@ -4,6 +4,7 @@ import type { DbExecutor } from "@/db/executor";
 import { dataRequests, users } from "@/db/schema";
 import type { DataRequestKind } from "@/lib/legal";
 import type { DataRequestInput } from "@/lib/validation/data-request";
+import { isUuid } from "@/lib/uuid";
 
 /**
  * Data requests (prompt S20 decision 7). A user only ever reads their own; the admin list is
@@ -11,7 +12,6 @@ import type { DataRequestInput } from "@/lib/validation/data-request";
  * (or a race between two admins) changes nothing.
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADMIN_LIST_LIMIT = 100;
 
 export interface OwnDataRequest {
@@ -75,7 +75,7 @@ export async function countOpenDataRequests(db: DbExecutor): Promise<number> {
 export type CloseResult = { ok: true } | { ok: false; reason: "not_found" | "already_closed" };
 
 export async function closeDataRequest(db: DbExecutor, adminId: string, id: string, note: string, now = new Date()): Promise<CloseResult> {
-  if (!UUID.test(id)) return { ok: false, reason: "not_found" };
+  if (!isUuid(id)) return { ok: false, reason: "not_found" };
   const closed = await db
     .update(dataRequests)
     .set({ status: "closed", resolutionNote: note, closedBy: adminId, closedAt: now })

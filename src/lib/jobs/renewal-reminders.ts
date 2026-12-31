@@ -8,7 +8,7 @@ import {
   type ReminderKey,
   type ReminderRecipient,
 } from "@/db/queries/reminders";
-import { DAY_MS } from "@/lib/billing/constants";
+import { DAY_MS } from "@/lib/time";
 import { isEmailUnavailable, maskEmail } from "@/lib/email/send";
 import { renewalReminderEmail, renewalReminderSms } from "@/lib/email/templates";
 import { formatKes, formatNairobiDate } from "@/lib/format";
