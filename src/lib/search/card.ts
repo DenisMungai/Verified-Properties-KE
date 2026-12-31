@@ -33,6 +33,46 @@ export function cardFacts(card: CardFactsInput): string[] {
   return facts;
 }
 
+export type CardFactKind = "beds" | "baths" | "area" | "land" | "parking";
+
+/** One fact pill on the stacked card: its icon, the short value it shows and the label read out. */
+export interface CardFactChip {
+  kind: CardFactKind;
+  /** "3", "Studio", "120 m²" */
+  value: string;
+  /** "3 beds", "Studio", "120 m²" */
+  label: string;
+}
+
+function chip(kind: CardFactKind, n: number, singular: string, plural: string): CardFactChip {
+  return { kind, value: n.toLocaleString("en-KE", { maximumFractionDigits: 1 }), label: count(n, singular, plural) };
+}
+
+/**
+ * The stacked card's fact pills: beds, baths, floor area and parking for homes, floor area and
+ * parking for commercial, the land size for land. Facts the listing doesn't give are left out.
+ */
+export function cardFactChips(card: CardFactsInput): CardFactChip[] {
+  if (card.category === "land") {
+    if (card.landSize === null || !card.landSizeUnit) return [];
+    const size = formatLandSize(card.landSize, card.landSizeUnit);
+    return [{ kind: "land", value: size, label: size }];
+  }
+  const chips: CardFactChip[] = [];
+  if (card.category !== "commercial") {
+    if (card.bedrooms !== null) {
+      chips.push(card.bedrooms === 0 ? { kind: "beds", value: "Studio", label: "Studio" } : chip("beds", card.bedrooms, "bed", "beds"));
+    }
+    if (card.bathrooms !== null) chips.push(chip("baths", card.bathrooms, "bath", "baths"));
+  }
+  if (card.areaSqm !== null) {
+    const area = formatAreaSqm(card.areaSqm);
+    chips.push({ kind: "area", value: area, label: area });
+  }
+  if (card.parkingSpaces) chips.push(chip("parking", card.parkingSpaces, "parking", "parking"));
+  return chips;
+}
+
 export const RENT_SUFFIX: Record<RentPeriod, string> = { week: "/ week", month: "/ month", year: "/ year" };
 
 /** Cover alt text, or "Apartment in Nairobi" when the cover has none. */

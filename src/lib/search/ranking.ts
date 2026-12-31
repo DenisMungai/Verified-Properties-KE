@@ -28,14 +28,14 @@ export const CAP_WINDOW = 20;
 /** "Verified listers" strip above Newest and Price results, page 1 only. */
 export const VERIFIED_STRIP_SIZE = 3;
 
-/** Home page listings section: two full rows of the 4-column home grid. */
-export const HOME_SLOTS = 8;
+/** Home page listings section: two full rows of the 5-column home grid. */
+export const HOME_SLOTS = 10;
 export const HOME_PER_LISTER = 2;
 export const FEATURED_MIN_PHOTOS = FEATURED_PHOTO_COUNT;
 
-/** The home county section (prompt S14 decisions 2 and 4): one row of the 4-column home grid. */
+/** The home county section (prompt S14 decisions 2 and 4): one row of the 5-column home grid. */
 export const HOME_COUNTY = "Nairobi";
-export const HOME_COUNTY_SLOTS = 4;
+export const HOME_COUNTY_SLOTS = 5;
 
 const seedFormatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: NAIROBI_TIME_ZONE,
