@@ -1254,3 +1254,33 @@ export const dataRequests = pgTable(
     index("data_requests_user_idx").on(t.userId, t.createdAt.desc()),
   ],
 );
+
+/**
+ * Append-only (enforced by trigger): hard bounces and spam complaints Resend reports for our own
+ * sender (prompt `resend-bounce-complaint-webhooks`). No user id and no full address — the
+ * recipient is masked — so a row holds nothing to erase when an account is deleted. `webhook_id`
+ * is Resend's `svix-id`, so a redelivered event is stored once.
+ */
+export const emailEvents = pgTable(
+  "email_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    webhookId: text("webhook_id").notNull().unique(),
+    /** "bounced" or "complained". */
+    eventType: text("event_type").notNull(),
+    /** Resend's bounce type ("Permanent", "Transient", "Undetermined"); null for a complaint. */
+    bounceType: text("bounce_type"),
+    bounceSubType: text("bounce_sub_type"),
+    resendEmailId: text("resend_email_id").notNull(),
+    recipientMasked: text("recipient_masked").notNull(),
+    subject: text("subject").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt,
+  },
+  (t) => [
+    check("email_events_type_valid", sql`${t.eventType} in ('bounced', 'complained')`),
+    check("email_events_subject_length", sql`char_length(${t.subject}) <= 200`),
+    check("email_events_webhook_id_length", sql`char_length(${t.webhookId}) between 1 and 200`),
+    index("email_events_created_idx").on(t.createdAt),
+  ],
+);

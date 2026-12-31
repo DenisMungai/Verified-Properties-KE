@@ -555,6 +555,9 @@ below is done as part of ordinary implementation work.
    owner's other projects, and this was its third and last free domain. If daily volume nears 100,
    upgrade (Pro removes the daily cap) rather than adding a second account.
 
+   Bounces and spam complaints come back through a Resend webhook into `email_events` and alert
+   through the `email_delivery` ops check: see "Email delivery" in section 2.
+
    **History.** The step was skipped by owner decision on 2026-12-24 and stayed off for a week.
    While it was off, password reset and email change were silently never delivered (`createAuth`
    sends them fire-and-forget, deliberately, so response timing cannot reveal whether an account
@@ -648,6 +651,7 @@ expected active hours a month.
 | `jobs_overdue` | A job that has run before has no finished (`ok` or `skipped`) run in twice its interval. The body lists `overdueJobs`. |
 | `jobs_failing` | A job's latest run has status `failed`. The body lists `failingJobs`. |
 | `payment_webhooks` | Paystack confirmed money we got no webhook for, or a webhook was refused. The body adds `webhooks` with the three counts. See "Payment webhooks" below. |
+| `email_delivery` | In the last 3 hours Resend reported at least 1 spam complaint, or 3 or more permanent bounces, for our sender. The body adds `email` with `complaints` and `hardBounces`. It clears by itself once the window passes. See "Email delivery" below. |
 
 Job intervals for this check are `JOB_INTERVAL_MS` (`src/lib/jobs/schedules.ts`), which is **not**
 the cron for the two gated jobs: `notifications` and `payment-checks` fire every 15 and 30 minutes
@@ -779,6 +783,36 @@ The destinations are:
   2026-12-30 reached the Worker, passed the signature and IP checks, and was logged as
   `webhook ignored: not our reference event=unrecognised` (a ping carries no reference).
 
+### Email delivery (`email_delivery` fails)
+
+**What feeds it.** Resend's webhook (`POST /api/email/webhook`, prompt
+`resend-bounce-complaint-webhooks`) sends us `email.bounced` and `email.complained`. The route
+checks the signature with `RESEND_WEBHOOK_SECRET`, ignores events from the account's other
+projects' domains (the webhook is account-wide), and appends one row per delivery to
+`email_events`: event type, bounce type, the Resend email id, a masked recipient (`w•••@…`) and
+the subject. No full address and no user id, so the table holds nothing to erase for a deletion
+request. Resend already stops sending to a bounced or complained address on its own; this check is
+only the alert.
+
+**Thresholds** (`EMAIL_EVENT_WINDOW_MS`, `EMAIL_MAX_COMPLAINTS`, `EMAIL_MAX_HARD_BOUNCES` in
+`src/lib/monitoring/rules.ts`): any complaint, or a third permanent bounce, within 3 hours.
+Transient bounces are recorded and never count. The 3-hour window keeps one event red for at least
+two hourly runs, so UptimeRobot alerts, and then lets the monitor recover instead of masking other
+failures for a day.
+
+1. Resend → **Emails**, filter by status *Bounced* or *Complained*, or search `email_events` by
+   time (read-only): the `resend_email_id` finds the message and its full detail in Resend.
+2. **A complaint:** which email was it (the subject says: reminder, digest, receipt)? A complaint
+   about a transactional email usually means the person doesn't recognise the sender, or the
+   message reads like marketing. Look at that template before sending more of the same kind.
+3. **Several hard bounces:** likely typos at sign-up, or a burst of fake sign-ups. Check
+   `/admin` for a spike of new accounts; Resend has already suppressed the addresses.
+4. Resend → **Settings → Usage**: if the bounce rate nears 4% or the complaint rate 0.08%, Resend
+   may pause sending for the whole account, and that would stop the other projects' mail too.
+5. A rejected webhook (bad signature) shows in the Worker log as
+   `[email] webhook refused: bad signature` and in Resend → **Webhooks** → the endpoint as
+   non-2xx attempts. Usually a rotated secret: see section 5.
+
 ### New Sentry issue
 
 1. Open the issue: route, release, how many users, first and last seen.
@@ -904,6 +938,7 @@ Create from `main`). "Redeploy" of an old deployment keeps its old values.
 | Upstash Redis | Upstash → the database → **Reset password/token**. Update `UPSTASH_REDIS_REST_TOKEN` in Vercel, deploy. Until the deploy, the old token is refused and the app's rate limits fail open (logged as `[rate-limit] provider error`; Better Auth's own limiter still applies), so deploy straight away. If the variable is *removed*, production refuses rate-limited actions instead. |
 | QStash | Upstash → QStash → **Roll signing keys**: set the new `QSTASH_CURRENT_SIGNING_KEY` and `QSTASH_NEXT_SIGNING_KEY` in Vercel, deploy. Rotating `QSTASH_TOKEN` only affects `npm run jobs:schedule`. |
 | `BETTER_AUTH_SECRET` | New value, deploy. Signs everyone out; email links in flight stop working. It also encrypts stored Google tokens; we never use them, and each Google sign-in replaces them, so nothing else breaks. |
+| `RESEND_WEBHOOK_SECRET` | Resend → **Webhooks** → the `/api/email/webhook` endpoint → **Rotate signing secret**. Set it with `npx wrangler secret put RESEND_WEBHOOK_SECRET --name verified-properties-ke` straight away: until then every delivery is refused with 401, and Resend retries them for a while, so nothing is lost if you're quick. |
 | `GOOGLE_CLIENT_SECRET` | Google Cloud Console → APIs & Services → Credentials → the VerifiedPropertiesKE OAuth client → **Add secret**. Set it with `npx wrangler secret put GOOGLE_CLIENT_SECRET --name verified-properties-ke`, deploy, check a Google sign-in, then disable the old secret in the console. A sign-in started before the deploy fails once and works on retry. |
 
 Never paste a secret into a chat, issue or commit. `.env` and `.env.local` are gitignored.
@@ -929,14 +964,12 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 
 ## 7. Not monitored yet
 
-- **Email delivery.** Mail has gone out through Resend since 2026-12-31 (provider step 7), but
-  nothing alerts when it stops or bounces. If the key or sender breaks, the `emailUnavailable`
-  count in the `renewal-reminders`, `verification-lifecycle`, `notifications` and
-  `review-reminders` summaries is the only signal, and it has to be read in the logs; the guard of
-  2026-12-25 keeps those sends from spending their attempts, which makes a breakage recoverable,
-  not visible. Bounces and spam complaints show only in Resend's dashboard. The follow-ups are
-  Resend's bounce and complaint webhooks (or alerts) and an `email` check on
-  `/api/health/ops/<token>`.
+- **Email sending stopping.** Bounces and complaints alert through the `email_delivery` ops check
+  (section 2), but nothing alerts when our own sends stop, for example a revoked
+  `RESEND_API_KEY`. The `emailUnavailable` count in the `renewal-reminders`,
+  `verification-lifecycle`, `notifications` and `review-reminders` summaries is the only signal,
+  and it has to be read in the logs; the guard of 2026-12-25 keeps those sends from spending their
+  attempts, which makes a breakage recoverable, not visible.
 - **Payment webhooks.** Monitored since 2026-12-25: the `payment_webhooks` ops check catches both
   a stalled webhook path and a refused webhook (sections 1 and 2). What is still unmonitored is
   Paystack's own settlement and payout failures, which show only in their dashboard.

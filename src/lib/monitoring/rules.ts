@@ -22,7 +22,20 @@ export const WEBHOOK_MIN_CONFIRMED = 2;
 /** Webhooks are "stalled" when at least this share of confirmations, and at least the minimum, got none. */
 export const WEBHOOK_MISSING_SHARE = 0.5;
 
-export type CheckName = "database" | "jobs_overdue" | "jobs_failing" | "payment_webhooks";
+/**
+ * Email delivery (prompt `resend-bounce-complaint-webhooks` decision 6). The monitor runs hourly,
+ * so a 3-hour window keeps one event red for at least two runs (UptimeRobot alerts) and then
+ * clears on its own instead of holding the monitor Down for a day and masking other failures.
+ * At the Resend free plan's 100 emails a day, three hard bounces in three hours is far above
+ * Resend's 4% guidance, and any complaint matters at our volume. Transient bounces never count.
+ */
+export const EMAIL_EVENT_WINDOW_MS = 180 * MINUTE_MS;
+/** More complaints than this in the window fail the check. */
+export const EMAIL_MAX_COMPLAINTS = 0;
+/** More permanent bounces than this in the window fail the check. */
+export const EMAIL_MAX_HARD_BOUNCES = 2;
+
+export type CheckName = "database" | "jobs_overdue" | "jobs_failing" | "payment_webhooks" | "email_delivery";
 export type CheckState = "ok" | "fail";
 
 export interface WebhookStats {
@@ -32,6 +45,13 @@ export interface WebhookStats {
   missing: number;
   /** Webhooks Paystack signed that the IP allowlist refused, in the window. */
   rejected: number;
+}
+
+export interface EmailDeliveryStats {
+  /** Spam complaints received in the window. */
+  complaints: number;
+  /** Permanent bounces received in the window. */
+  hardBounces: number;
 }
 
 export interface JobHealth {
@@ -44,6 +64,7 @@ export interface JobHealth {
 export interface OpsInputs {
   jobs: ReadonlyMap<JobName, JobHealth>;
   webhooks: WebhookStats;
+  email: EmailDeliveryStats;
 }
 
 export interface OpsResult {
@@ -52,6 +73,7 @@ export interface OpsResult {
   overdueJobs: JobName[];
   failingJobs: JobName[];
   webhooks: WebhookStats;
+  email: EmailDeliveryStats;
 }
 
 /**
@@ -67,6 +89,10 @@ export function webhooksStalled({ confirmed, missing, rejected }: WebhookStats):
   return missing >= WEBHOOK_MIN_CONFIRMED && missing / confirmed >= WEBHOOK_MISSING_SHARE;
 }
 
+export function emailDeliveryFailing({ complaints, hardBounces }: EmailDeliveryStats): boolean {
+  return complaints > EMAIL_MAX_COMPLAINTS || hardBounces > EMAIL_MAX_HARD_BOUNCES;
+}
+
 export function evaluateOps(inputs: OpsInputs, now: Date): OpsResult {
   const overdueJobs = JOB_NAMES.filter((job) => {
     const health = inputs.jobs.get(job);
@@ -78,34 +104,44 @@ export function evaluateOps(inputs: OpsInputs, now: Date): OpsResult {
     jobs_overdue: overdueJobs.length ? "fail" : "ok",
     jobs_failing: failingJobs.length ? "fail" : "ok",
     payment_webhooks: webhooksStalled(inputs.webhooks) ? "fail" : "ok",
+    email_delivery: emailDeliveryFailing(inputs.email) ? "fail" : "ok",
   };
-  return { ok: Object.values(checks).every((c) => c === "ok"), checks, overdueJobs, failingJobs, webhooks: inputs.webhooks };
+  return {
+    ok: Object.values(checks).every((c) => c === "ok"),
+    checks,
+    overdueJobs,
+    failingJobs,
+    webhooks: inputs.webhooks,
+    email: inputs.email,
+  };
 }
 
 /** When the database can't be read, every other check is unknown, so only `database` fails. */
 export const DATABASE_DOWN: OpsResult = {
   ok: false,
-  checks: { database: "fail", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok" },
+  checks: { database: "fail", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok", email_delivery: "ok" },
   overdueJobs: [],
   failingJobs: [],
   webhooks: { confirmed: 0, missing: 0, rejected: 0 },
+  email: { complaints: 0, hardBounces: 0 },
 };
 
 export interface OpsDeps {
   readJobs: (now: Date) => Promise<ReadonlyMap<JobName, JobHealth>>;
   readWebhooks: (now: Date) => Promise<WebhookStats>;
+  readEmail: (now: Date) => Promise<EmailDeliveryStats>;
 }
 
 export async function runOpsChecks(deps: OpsDeps, now: Date): Promise<OpsResult> {
   try {
-    const [jobs, webhooks] = await Promise.all([deps.readJobs(now), deps.readWebhooks(now)]);
-    return evaluateOps({ jobs, webhooks }, now);
+    const [jobs, webhooks, email] = await Promise.all([deps.readJobs(now), deps.readWebhooks(now), deps.readEmail(now)]);
+    return evaluateOps({ jobs, webhooks, email }, now);
   } catch {
     return DATABASE_DOWN;
   }
 }
 
-/** The JSON body for the ops route: names, states, and the webhook counts when that check fails. */
+/** The JSON body for the ops route: names, states, and each failing check's counts. */
 export function opsBody(result: OpsResult): Record<string, unknown> {
   return {
     status: result.ok ? "ok" : "fail",
@@ -113,5 +149,6 @@ export function opsBody(result: OpsResult): Record<string, unknown> {
     ...(result.overdueJobs.length ? { overdueJobs: result.overdueJobs } : {}),
     ...(result.failingJobs.length ? { failingJobs: result.failingJobs } : {}),
     ...(result.checks.payment_webhooks === "fail" ? { webhooks: result.webhooks } : {}),
+    ...(result.checks.email_delivery === "fail" ? { email: result.email } : {}),
   };
 }

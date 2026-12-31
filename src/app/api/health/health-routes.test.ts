@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const ping = vi.fn<() => Promise<void>>();
 const jobs = vi.fn();
 const webhooks = vi.fn();
+const email = vi.fn();
 let opsToken: string | undefined = "t".repeat(32);
 
 vi.mock("next/server", () => ({ connection: async () => undefined }));
@@ -13,6 +14,7 @@ vi.mock("@/db/queries/ops-health", () => ({
   readJobHealth: () => jobs(),
   readWebhookStats: () => webhooks(),
 }));
+vi.mock("@/db/queries/email-events", () => ({ readEmailDeliveryStats: () => email() }));
 vi.mock("@/lib/env", () => ({ getServerEnv: () => ({ OPS_HEALTH_TOKEN: opsToken }) }));
 
 const health = await import("./route");
@@ -40,6 +42,8 @@ describe("GET /api/health/ops/[token]", () => {
     jobs.mockResolvedValue(new Map());
     webhooks.mockReset();
     webhooks.mockResolvedValue({ confirmed: 0, missing: 0, rejected: 0 });
+    email.mockReset();
+    email.mockResolvedValue({ complaints: 0, hardBounces: 0 });
   });
 
   it("404s with no body for a wrong or missing token, or when no token is configured", async () => {
@@ -57,7 +61,7 @@ describe("GET /api/health/ops/[token]", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       status: "ok",
-      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok" },
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok", email_delivery: "ok" },
     });
   });
 
@@ -67,8 +71,19 @@ describe("GET /api/health/ops/[token]", () => {
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
       status: "fail",
-      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "fail" },
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "fail", email_delivery: "ok" },
       webhooks: { confirmed: 2, missing: 2, rejected: 0 },
+    });
+  });
+
+  it("returns 503 with the two counts on a spam complaint", async () => {
+    email.mockResolvedValue({ complaints: 1, hardBounces: 0 });
+    const res = await call("t".repeat(32));
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      status: "fail",
+      checks: { database: "ok", jobs_overdue: "ok", jobs_failing: "ok", payment_webhooks: "ok", email_delivery: "fail" },
+      email: { complaints: 1, hardBounces: 0 },
     });
   });
 

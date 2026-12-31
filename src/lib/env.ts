@@ -30,6 +30,8 @@ const serverSchema = z.object({
 
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
+  /** Signing secret (`whsec_…`) of the Resend webhook for bounces and complaints. */
+  RESEND_WEBHOOK_SECRET: z.string().optional(),
 
   UPSTASH_REDIS_REST_URL: z.url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
