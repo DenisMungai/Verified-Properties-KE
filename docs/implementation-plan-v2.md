@@ -659,9 +659,10 @@ re-checked on the live site yet.
   the Resend sending domain was skipped on 2026-12-24
 - [ ] Nightly reconciliation running and checked — the job runs; its first report has not been
   checked against Paystack's settlement report
-- [ ] Refund, credit and dispute process documented — the admin actions and audit log exist, and
-  the rejected-review credit passed the Phase 2 exit; the written process for billing admins does
-  not
+- [x] Refund, credit and dispute process documented — `docs/BILLING_PROCESS.md` (2026-12-31), on
+  top of the admin actions, the audit log and the rejected-review credit that passed the Phase 2
+  exit. It records three gaps with manual workarounds: billing requests reach only platform
+  admins, a confirmed payment can't be recorded as refunded, and disputes never reach the app
 - [ ] eTIMS and VAT treatment confirmed with an accountant
 
 **Verification and ranking**

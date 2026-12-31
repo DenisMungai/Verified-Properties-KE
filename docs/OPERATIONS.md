@@ -794,7 +794,9 @@ alert, and weekly.
 1. A flagged payment was paid but **not** activated (amount mismatch, unknown invoice, duplicate).
 2. Compare the gateway reference and amount with the invoice (the Paystack dashboard; for a row
    predating 2026-12-24, the M-Pesa receipt against the M-Pesa statement).
-3. Resolve it in admin billing; every action is written to `billing_audit_log`.
+3. Resolve it in admin billing; every action is written to `billing_audit_log`. Which action to
+   choose, the Paystack refund and dispute steps, and the replies to listers are in
+   [`BILLING_PROCESS.md`](BILLING_PROCESS.md).
 
 ---
 
