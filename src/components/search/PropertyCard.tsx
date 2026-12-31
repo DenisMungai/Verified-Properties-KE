@@ -116,7 +116,7 @@ export function PropertyCard({
           alt={cardImageAlt(listing)}
           sizes={sizes}
           eager={eager}
-          className={`aspect-[20/19] motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.03]${
+          className={`aspect-[4/3] motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.03]${
             split ? " max-[480px]:aspect-auto max-[480px]:h-full" : ""
           }`}
         />
@@ -203,7 +203,7 @@ export function PropertyCard({
 function PropertyCardSkeleton() {
   return (
     <div className={`flex flex-col ${SPLIT_CARD}`}>
-      <Skeleton className={`aspect-[20/19] rounded-xl ${SPLIT_MEDIA} max-[480px]:aspect-auto`} />
+      <Skeleton className={`aspect-[4/3] rounded-xl ${SPLIT_MEDIA} max-[480px]:aspect-auto`} />
       <div className={`flex flex-col gap-2 pt-3 ${SPLIT_BODY}`}>
         <Skeleton className="h-4 w-4/5" />
         <Skeleton className="h-3 w-3/5" />
