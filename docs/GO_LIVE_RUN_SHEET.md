@@ -338,7 +338,8 @@ early on 2 January.
 | 9 | Nightly reconciliation running and checked |
 | 5 | Image constraints: "one real photo upload on the Worker after the reset" |
 | 5a | Email verification and password reset configured |
-| 4a | Monitoring and alerts live: drop "Email delivery is not monitored" |
+| 4a | Monitoring and alerts live: the `email_delivery` check is live |
+| 4a, 5a | Production secrets set in hosting |
 
 **Still blocking a public launch after today:**
 

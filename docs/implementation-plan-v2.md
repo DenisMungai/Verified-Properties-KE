@@ -617,7 +617,8 @@ reports named on each line (`docs/SECURITY_TESTS.md`, `docs/QUALITY_REPORT.md`,
 proven by a test or a recorded run. Most of that proof came from dev and the old Vercel host, so the
 Cloudflare Worker, live since 2026-12-24, has been smoke-tested only. Production's database has been
 suspended since 2026-12-21 (Neon allowance, resets 2027-01-01), so nothing that needs it has been
-re-checked on the live site yet.
+re-checked on the live site yet. The email lines were updated on 2026-12-31, when the Resend
+sending domain `verifiedproperties.co.ke` was verified and the Worker got its sender secrets.
 
 **Data and listings**
 
@@ -655,8 +656,12 @@ re-checked on the live site yet.
 - [x] Plan limits enforced on the server — security matrix rule 5
 - [x] Grace, pause and restore working for listing plans — e2e flow 7; `listings.integration`
   "un-pauses with a paid-up plan and refuses during grace"
-- [ ] Renewal reminders sent by email (and SMS if adopted) — the job runs, but no mail is sent:
-  the Resend sending domain was skipped on 2026-12-24
+- [ ] Renewal reminders sent by email (and SMS if adopted) — the job runs, and since 2026-12-31
+  the Worker can send: `verifiedproperties.co.ke` is verified in Resend and `RESEND_API_KEY` and
+  `EMAIL_FROM` are set (`OPERATIONS.md` step 7). Not yet proven on the live site: the first
+  reminder goes out after the Neon reset. The send guard of 2026-12-25 kept reminders from
+  spending their attempts while mail was off, and a reminder whose due window passed is not sent.
+  Resend's free plan allows 100 emails a day, shared with the owner's other projects
 - [ ] Nightly reconciliation running and checked — the job runs; its first report has not been
   checked against Paystack's settlement report
 - [x] Refund, credit and dispute process documented — `docs/BILLING_PROCESS.md` (2026-12-31), on
@@ -683,9 +688,10 @@ re-checked on the live site yet.
 
 **Authentication**
 
-- [ ] Email verification and password reset configured — built, but neither email can be sent
-  until a Resend sending domain exists (skipped 2026-12-24). Sign-in no longer requires a verified
-  email (2026-11-15)
+- [ ] Email verification and password reset configured — built, and the sender is configured
+  since 2026-12-31 (verified domain, `no-reply@verifiedproperties.co.ke`; a test email through
+  Resend was delivered). Still to do: the site's own first send, run-sheet step 5a (a password
+  reset on the live site). Sign-in no longer requires a verified email (2026-11-15)
 - [x] Roles cannot be self-assigned — security matrix rule 4a
 - [x] Authorization tests passing — `SECURITY_TESTS.md`; the route-guard scan and the 79-check
   security sweep
@@ -711,18 +717,22 @@ location-privacy rule applies.
 - [x] Abuse reporting and rate limits work — Phase 2 exit (report and block);
   `messaging.integration` "refuses a double send within a minute…"
 - [x] Retries idempotent and delivery recorded — `claimed-send.test`; `notification_deliveries`
-  recorded in the Phase 2 exit. No email goes out until the Resend domain exists
+  recorded in the Phase 2 exit. Email sending is configured since 2026-12-31 but unproven on
+  the live site until run-sheet step 5a
 
 **Operations**
 
 - [x] .env.example committed without secrets — placeholders only
-- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover, 27 by 2026-12-30,
-  including the live Paystack key (confirmed by the webhook probe above); a working Resend sender
-  is still missing
+- [ ] Production secrets set in hosting — 25 Worker secrets set at the cutover, 31 by 2026-12-31,
+  including the live Paystack key (confirmed by the webhook probe above) and the Resend sender
+  (`RESEND_API_KEY`, `EMAIL_FROM`). Still to do: `RESEND_WEBHOOK_SECRET`, set in run-sheet step 4a
+  before the email webhooks are pushed, and the sender proven by step 5a
 - [x] Backup and restore rehearsed — 2026-11-11 (`OPERATIONS.md` §4; incident note on the
   accidental finalize)
 - [x] Monitoring and alerts live, including payment-webhook alerts — `OPERATIONS.md` §1;
-  `payment_webhooks` check since 2026-12-25. Email delivery is not monitored (§7)
+  `payment_webhooks` check since 2026-12-25. Email bounces and complaints: the `email_delivery`
+  check is built (2026-12-31) and goes live with run-sheet step 4a. Our own sends stopping is
+  still not monitored (§7)
 - [x] Privacy notice, terms, subscription and refund policy, moderation process published — S20
   pages, on the apex since 2026-12-25. Still to do: legal review against the Kenya Data Protection
   Act (section 12)
