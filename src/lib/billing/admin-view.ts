@@ -41,6 +41,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   credit_from_payment: "Payment turned into plan days",
   credit_days: "Goodwill credit",
   verification_credit: "Rejected verification fee turned into plan days",
+  sandbox_clear: "Sandbox rows cleared",
 };
 
 export function flagReasonLabel(reason: string | null): string {

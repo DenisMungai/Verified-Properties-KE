@@ -276,7 +276,9 @@ export type AuditAction =
   | "credit_days"
   | "verification_credit"
   /** A lister's own listing plan, cancelled when they joined an agency (prompt S23 decision 5). */
-  | "agency_join_plan_cancelled";
+  | "agency_join_plan_cancelled"
+  /** The one-off go-live clear of the sandbox billing rows (`src/db/sandbox-clear.ts`). */
+  | "sandbox_clear";
 
 /** Append-only (trigger); written in the same transaction as the action it records. */
 export async function insertBillingAudit(

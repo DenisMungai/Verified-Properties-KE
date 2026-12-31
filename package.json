@@ -14,6 +14,7 @@
     "db:studio": "drizzle-kit studio",
     "test:integration": "node --env-file-if-exists=.env --env-file-if-exists=.env.local ./node_modules/vitest/vitest.mjs run integration",
     "admin:create": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/create-admin.ts",
+    "billing:clear-sandbox": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/clear-sandbox-billing.ts",
     "plans:seed": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/seed-plans.ts",
     "jobs:run": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/jobs-run.ts",
     "jobs:schedule": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/jobs-schedule.ts",

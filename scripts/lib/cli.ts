@@ -24,6 +24,16 @@ export function parseArgs(argv: string[]): { flags: Record<string, string>; posi
   return { flags, positional };
 }
 
+/** `ep-cool-name-a1b2c3d4` from a Neon host, without the `-pooler` suffix; null if unparseable. */
+export function endpointOf(url: string): string | null {
+  try {
+    const label = new URL(url).hostname.split(".")[0];
+    return label ? label.replace(/-pooler$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Runs `main` and exits with its code; an error prints its message only, never a stack or values. */
 export function run(name: string, main: () => Promise<number>): void {
   main().then(

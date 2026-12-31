@@ -8,7 +8,7 @@ import type { DbExecutor } from "../../src/db/executor";
 import * as schema from "../../src/db/schema";
 import { parseServerEnv, type ServerEnv } from "../../src/lib/env";
 
-export { parseArgs, run } from "./cli";
+export { endpointOf, parseArgs, run } from "./cli";
 
 export interface ScriptContext {
   env: ServerEnv;

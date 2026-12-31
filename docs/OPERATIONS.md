@@ -760,7 +760,9 @@ The body carries the counts when it fails, and the server log has the same line:
 
 **At go-live**, clear the sandbox billing rows before the first real payment, so this check and
 `reconciliation` only ever judge real transactions. The KES 1 test of 2027-01-01 runs before that
-clear-out, checked by its own reference: see [`GO_LIVE_RUN_SHEET.md`](GO_LIVE_RUN_SHEET.md).
+clear-out, checked by its own reference: see [`GO_LIVE_RUN_SHEET.md`](GO_LIVE_RUN_SHEET.md). The
+clear-out itself is `npm run billing:clear-sandbox`, run as
+[`prompts/go-live-clear-sandbox-billing.md`](../prompts/go-live-clear-sandbox-billing.md) sets out.
 
 **The Paystack account is shared with FitConnect** (`prompts/card-webhook-foreign-events.md`,
 2026-12-30). Paystack sends every event to every enabled webhook destination, so each app receives

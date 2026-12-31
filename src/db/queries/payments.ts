@@ -343,7 +343,9 @@ export type PaymentEventType =
   | "card_verify"
   | "reconciliation"
   | "admin_resolution"
-  | "invoice_cancelled";
+  | "invoice_cancelled"
+  /** The one-off go-live clear of the sandbox billing rows (`src/db/sandbox-clear.ts`). */
+  | "sandbox_clear";
 
 export async function recordPaymentEvent(
   db: DbExecutor,

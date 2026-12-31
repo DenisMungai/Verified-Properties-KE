@@ -347,8 +347,10 @@ early on 2 January.
    as a new plan version; old versions stay.
 2. **Clear the sandbox billing rows**, on launch day, before the first real lister pays, so
    reconciliation and the webhook check judge only real money. `payment_events` is append-only,
-   so this needs its own prompt (branch reset or a controlled trigger drop). The demo agency's
-   100 listings depend on a test activation, so decide their fate at the same time.
+   so it runs as a guarded one-off: `prompts/go-live-clear-sandbox-billing.md` (steps, decisions)
+   and `npm run billing:clear-sandbox` (dry run first; archives, then deletes in one transaction).
+   The demo agency's 100 listings depend on a test activation, so decide their fate at the same
+   time.
 3. **Move production off Neon's Free plan.** The quota ran out once and took the site down for
    ten days. It will happen again with real traffic.
 4. **eTIMS and VAT**, confirmed with an accountant.

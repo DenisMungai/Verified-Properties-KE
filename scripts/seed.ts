@@ -15,19 +15,9 @@ import path from "node:path";
 import type { DbExecutor } from "../src/db/executor";
 import { removeSampleData, sampleStatus, seedSampleData, type SeedDeps } from "../src/db/seed/seed";
 import { getPublicStore, storageModeFor } from "../src/lib/storage";
-import { openScriptContext, parseArgs, run } from "./lib/script";
+import { endpointOf, openScriptContext, parseArgs, run } from "./lib/script";
 
 const ASSETS_DIR = path.join(process.cwd(), "scripts", "seed-assets");
-
-/** `ep-cool-name-a1b2c3d4` from a Neon host, without the `-pooler` suffix; null if unparseable. */
-function endpointOf(url: string): string | null {
-  try {
-    const label = new URL(url).hostname.split(".")[0];
-    return label ? label.replace(/-pooler$/, "") : null;
-  } catch {
-    return null;
-  }
-}
 
 async function main(): Promise<number> {
   const { flags } = parseArgs(process.argv.slice(2));
