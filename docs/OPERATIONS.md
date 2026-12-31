@@ -753,7 +753,8 @@ The body carries the counts when it fails, and the server log has the same line:
    fix with a real payment rather than by waiting for green.
 
 **At go-live**, clear the sandbox billing rows before the first real payment, so this check and
-`reconciliation` only ever judge real transactions.
+`reconciliation` only ever judge real transactions. The KES 1 test of 2027-01-01 runs before that
+clear-out, checked by its own reference: see [`GO_LIVE_RUN_SHEET.md`](GO_LIVE_RUN_SHEET.md).
 
 **The Paystack account is shared with FitConnect** (`prompts/card-webhook-foreign-events.md`,
 2026-12-30). Paystack sends every event to every enabled webhook destination, so each app receives
