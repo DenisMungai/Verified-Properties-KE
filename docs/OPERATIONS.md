@@ -103,9 +103,8 @@ payments fail, as they already did on Vercel. The owner chose to bind the domain
 understanding rather than wait. From "Required provider updates before cutover", **nothing is
 outstanding for payments**: the production bucket CORS rule (step 3) and the QStash destinations
 (step 6) were **done 2026-12-24**, and step 5 (Safaricom's C2B URLs) was **removed** the same day
-with Daraja; the Resend sending domain (step 7) was **skipped by
-owner decision on 2026-12-24**, so mail cannot be sent at all — see that step for what that costs
-and when it starts costing it. Until the QStash destinations move, the jobs run against Vercel,
+with Daraja; the Resend sending domain (step 7) was skipped by owner decision on 2026-12-24 and
+**done 2026-12-31**, so mail goes out again — see that step. Until the QStash destinations move, the jobs run against Vercel,
 which is harmless only because that deployment is still live.
 
 ### Next.js security upgrade, 2026-12-22
@@ -395,7 +394,8 @@ Set up in Google Cloud Console (prompt `google-sign-in`):
 How it behaves: Google only links to an existing email/password account whose email is verified.
 Otherwise the person is sent back to `/sign-in` with "An account with this email already exists"
 and keeps using their password. That stops someone pre-registering another person's address.
-While no mail is sent, most password accounts are unverified, so expect that message. New Google
+Mail was off until 2026-12-31, so most password accounts made before then are unverified: expect
+that message for them. Password sign-ups since then get a verification email. New Google
 users get `buyer_tenant`, a verified email and no profile photo.
 
 ### Client IP behind Cloudflare
@@ -431,8 +431,8 @@ below is done as part of ordinary implementation work.
    The Upstash pair is not optional in production — `getRateLimiter` throws
    `RateLimitUnavailableError` without it, so sign-in and every rate-limited action fail closed, and
    the job wake gate silently falls back to "always run", which is half of what exhausted the Neon
-   allowance. **Still absent**: `RESEND_API_KEY` and `EMAIL_FROM`, both of which wait on step 7's
-   sending domain. Note that this one Redis database serves dev and production alike; the local
+   allowance. `RESEND_API_KEY` and `EMAIL_FROM` followed on 2026-12-31, with step 7's sending
+   domain. Note that this one Redis database serves dev and production alike; the local
    `.env` simply leaves the pair blank.
 2. **Done 2026-12-24.** Set NEXT_PUBLIC_APP_URL and MPESA_CALLBACK_BASE_URL to
    `https://verifiedproperties.co.ke`. Neither needs a rebuild: both are read server-side through `getServerEnv()`, and no client
@@ -525,55 +525,56 @@ below is done as part of ordinary implementation work.
    `vpk-plan-changes` at 08:10 UTC — a 500 there is the Neon blocker, while any *other* error would
    mean a Worker env problem instead.
 7. Verify the sending domain in Resend before relying on `EMAIL_FROM`, and confirm Better Auth
-   cookies and trusted origins use the apex. **As of 2026-12-23 the account holds no domain for this
-   project**: its one verified domain is `send.prettyflyliving.com`, which belongs to another
-   project. A sending domain under `verifiedproperties.co.ke` has to be added and verified, and that
-   means more records in the same zone — add them with the cutover records rather than after.
+   cookies and trusted origins use the apex.
 
-   **Skipped by owner decision, 2026-12-24.** Not done, and deliberately so; this records what that
-   means rather than arguing with it.
+   **Done 2026-12-31.** `verifiedproperties.co.ke` was added to Resend (the apex, region
+   `eu-west-1`, open and click tracking off, sending only) and verified the same day. Its four
+   records are in the Cloudflare zone, all DNS-only and commented "Resend sending domain":
 
-   No mail can be sent. `createTransport` (`src/lib/email/send.ts`) needs **both**
-   `RESEND_API_KEY` and `EMAIL_FROM`, and in production it refuses rather than falling back to the
-   console: `EMAIL_FROM` is empty in `.env`, so every send raises `EmailNotConfiguredError`, and
-   even once it is set Resend would reject a `verifiedproperties.co.ke` sender while the domain is
-   unverified. What that breaks:
+   | Type | Name | Value |
+   |---|---|---|
+   | TXT | `resend._domainkey` | the DKIM key Resend issued |
+   | MX | `send` | `feedback-smtp.eu-west-1.amazonses.com`, priority 10 |
+   | TXT | `send` | `v=spf1 include:amazonses.com ~all` |
+   | CNAME | `rsend` | `send.forge.rmta.net` |
 
-   - **Password reset and email change arrive never, silently.** `createAuth` delivers them
-     fire-and-forget (`src/lib/auth-config.ts`, deliberately, so response timing cannot reveal
-     whether an account exists), so the request still returns success and only the server log
-     records the failure. Sign-up itself is unaffected — the email-verification wall was removed
-     2026-11-15.
-   - **Renewal and verification reminders burn their retries and then stop.** `claimReminder`
-     re-claims a `failed` reminder only while `attempts < REMINDER_MAX_ATTEMPTS` (3,
-     `src/db/queries/jobs.ts`). `vpk-renewal-reminders` runs daily, so a due reminder exhausts all
-     three within about three days and is then permanently `failed` — fixing Resend later does
-     **not** re-send that window. A lister can therefore reach the end of the 3-day grace, and have
-     listings paused, with no warning.
+   None of them is on the apex, so Cloudflare Email Routing for `support@verifiedproperties.co.ke`
+   (the apex MX `route1/2/3.mx.cloudflare.net` and the apex SPF `include:_spf.mx.cloudflare.net`) is
+   untouched. Do not add a second SPF record on the apex: a name may hold only one.
 
-   **The cost is deferred, not current.** Both reminder jobs open Postgres before they reach the
-   email step, so while Neon is over quota they return 500 and burn no attempts. The real deadline
-   was the allowance reset on **2027-01-01**: from the first successful run after it, every due
-   reminder would have started spending its three attempts against an unverified sender.
+   The Worker has `RESEND_API_KEY` (a sending-only key limited to this domain) and `EMAIL_FROM` =
+   `VerifiedPropertiesKE <no-reply@verifiedproperties.co.ke>`, set with
+   `npx wrangler secret put … --name verified-properties-ke` (two "Secret Change" deployments at
+   12:10 UTC). `createTransport` (`src/lib/email/send.ts`) needs both, and in production refuses
+   rather than falling back to the console. A test email from that sender reached the owner's inbox
+   at 12:12 UTC, which proves the domain sends. It does not prove the Worker's key: the site could
+   not complete a password reset while Neon was over quota, so the first end-to-end proof is step
+   5a of `GO_LIVE_RUN_SHEET.md`.
 
-   **Guarded since 2026-12-25** (`prompts/reminder-email-attempt-guard.md`). An attempt is now
-   spent only when a message reached Resend and Resend took responsibility for it. With no
-   `RESEND_API_KEY` / `EMAIL_FROM`, the sending jobs claim nothing at all; if Resend refuses the
-   sender or the credential mid-run (`validation_error`, `invalid_from_address`, the api-key and
-   quota codes), the claim is released — the reminder row is deleted, a notification delivery is
-   rolled back one attempt — and the rest of that run is skipped. So the reset no longer burns the
-   reminder window, and a verified domain picks up every still-due reminder on the next run.
-   Two things this does **not** change: no mail is sent until the domain is verified, and a
-   reminder whose due window (5 days, then 1 day before the period end) passes while mail is off is
-   simply never sent — it is not queued for later. The `notifications` job also holds its wake gate
-   for `EMAIL_UNAVAILABLE_WAKE_MIN` (60 minutes) while email is unusable, so released rows do not
-   make it reopen Postgres every five minutes.
+   The Resend account is on the **free plan**: 100 emails a day and 3,000 a month, shared with the
+   owner's other projects, and this was its third and last free domain. If daily volume nears 100,
+   upgrade (Pro removes the daily cap) rather than adding a second account.
 
-   Watch for `emailUnavailable` in a job summary: that is this guard working, and it means mail is
-   not going out. Verify the domain; it is still the only thing that makes reminders arrive.
+   **History.** The step was skipped by owner decision on 2026-12-24 and stayed off for a week.
+   While it was off, password reset and email change were silently never delivered (`createAuth`
+   sends them fire-and-forget, deliberately, so response timing cannot reveal whether an account
+   exists), and no reminder went out. Nothing burned its retries: Neon was over quota for the whole
+   week, and since 2026-12-25 (`prompts/reminder-email-attempt-guard.md`) an attempt is spent only
+   when a message reached Resend. With no `RESEND_API_KEY` / `EMAIL_FROM` the sending jobs claim
+   nothing; if Resend refuses the sender or the credential mid-run (`validation_error`,
+   `invalid_from_address`, the api-key and quota codes), the claim is released — the reminder row
+   is deleted, a notification delivery is rolled back one attempt — and the rest of that run is
+   skipped, and the `notifications` job holds its wake gate for `EMAIL_UNAVAILABLE_WAKE_MIN`
+   (60 minutes). So every still-due reminder goes out on the next run. A reminder whose due window
+   (5 days, then 1 day before the period end) passed while mail was off is never sent: it is not
+   queued for later.
 
-   The Better Auth half of this step still stands and is unaffected by the skip: `baseURL` and
-   `trustedOrigins` come from `NEXT_PUBLIC_APP_URL`, which moved to the apex in step 2.
+   That guard is still in place. `emailUnavailable` in a job summary now means the key or the
+   sender has stopped working (a rotated or revoked key, the domain unverified, the quota spent):
+   check Resend's dashboard and the Worker's secrets.
+
+   The Better Auth half of this step still stands: `baseURL` and `trustedOrigins` come from
+   `NEXT_PUBLIC_APP_URL`, which moved to the apex in step 2.
 
 ### Build, verify, cut over, and roll back
 
@@ -928,13 +929,14 @@ Keep notes in `docs/incidents/YYYY-MM-DD-short-name.md`.
 
 ## 7. Not monitored yet
 
-- **Email delivery.** Resend has no domain for this site yet. Once it does, add Resend's bounce and
-  complaint webhooks or alerts. Until then no mail is sent, and nothing alerts on it: the
-  `emailUnavailable` count in the `renewal-reminders`, `verification-lifecycle`, `notifications`
-  and `review-reminders` summaries is the only signal, and it has to be read in the logs. The
-  guard of 2026-12-25 keeps those sends from spending their attempts (provider step 7), which makes
-  the silence recoverable, not visible. An `email` check on `/api/health/ops/<token>` is the
-  obvious follow-up.
+- **Email delivery.** Mail has gone out through Resend since 2026-12-31 (provider step 7), but
+  nothing alerts when it stops or bounces. If the key or sender breaks, the `emailUnavailable`
+  count in the `renewal-reminders`, `verification-lifecycle`, `notifications` and
+  `review-reminders` summaries is the only signal, and it has to be read in the logs; the guard of
+  2026-12-25 keeps those sends from spending their attempts, which makes a breakage recoverable,
+  not visible. Bounces and spam complaints show only in Resend's dashboard. The follow-ups are
+  Resend's bounce and complaint webhooks (or alerts) and an `email` check on
+  `/api/health/ops/<token>`.
 - **Payment webhooks.** Monitored since 2026-12-25: the `payment_webhooks` ops check catches both
   a stalled webhook path and a refused webhook (sections 1 and 2). What is still unmonitored is
   Paystack's own settlement and payout failures, which show only in their dashboard.

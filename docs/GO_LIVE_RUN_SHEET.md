@@ -146,6 +146,30 @@ doesn't block the payment.
 
 **Result:** ______
 
+## 5a. A password reset email
+
+**Who:** You. Claude can watch the Worker log.
+
+Email has been configured since 31 December, but the site couldn't send one while the database was
+down. This is its first real send.
+
+**Do:** in a private window, `https://verifiedproperties.co.ke/forgot-password` → enter your own
+account's email → submit.
+
+**Pass:** within a minute an email arrives from `VerifiedPropertiesKE
+<no-reply@verifiedproperties.co.ke>`, its link opens the reset page, and Resend → **Emails** shows
+it as *Delivered*. You don't have to change your password: closing the page leaves it as it was.
+
+**If it fails:**
+- Nothing in Resend: the site didn't send. Claude checks the Worker log for
+  `EmailNotConfiguredError` (a secret is missing) or `Resend refused the sender` (the key or the
+  domain).
+- In Resend but not in your inbox: look in Spam or Promotions and mark it **Not spam**.
+
+It doesn't block the payment.
+
+**Result:** ______
+
 ## 6. Google sign-in
 
 **Who:** You.
@@ -188,7 +212,9 @@ listings.
 - Admin → **Billing** → find the invoice: the payment is **Confirmed**, not flagged.
 - Write down the invoice number (`VPK…`) and the `VPKC-` reference here.
 
-**Expect this:** no receipt email. Mail is off until a Resend sending domain exists.
+**Expect this:** a receipt email to the test account's address, normally within a minute. If the
+first send fails, the `notifications` job retries it. A missing receipt doesn't fail the step, but
+note it (step 5a tells you where to look).
 
 **If it fails:**
 - Paystack refuses KES 1 as below its minimum: stop, write the message down. Nothing was charged.
@@ -254,24 +280,23 @@ early on 2 January.
 | 7 | Webhooks checked against signature and IP allowlist: "confirm against a real delivery" |
 | 9 | Nightly reconciliation running and checked |
 | 5 | Image constraints: "one real photo upload on the Worker after the reset" |
+| 5a | Email verification and password reset configured |
 
 **Still blocking a public launch after today:**
 
-1. **Resend sending domain.** No email verification, password reset, receipts or renewal reminders
-   until it exists.
-2. **Real plan prices.** Production still sells the sandbox prices (KES 1 to 3). Real prices go in
+1. **Real plan prices.** Production still sells the sandbox prices (KES 1 to 3). Real prices go in
    as a new plan version; old versions stay.
-3. **Clear the sandbox billing rows**, on launch day, before the first real lister pays, so
+2. **Clear the sandbox billing rows**, on launch day, before the first real lister pays, so
    reconciliation and the webhook check judge only real money. `payment_events` is append-only,
    so this needs its own prompt (branch reset or a controlled trigger drop). The demo agency's
    100 listings depend on a test activation, so decide their fate at the same time.
-4. **Move production off Neon's Free plan.** The quota ran out once and took the site down for
+3. **Move production off Neon's Free plan.** The quota ran out once and took the site down for
    ten days. It will happen again with real traffic.
-5. **eTIMS and VAT**, confirmed with an accountant.
-6. **Legal review** of the privacy notice, terms and refund policy against the Kenya Data
+4. **eTIMS and VAT**, confirmed with an accountant.
+5. **Legal review** of the privacy notice, terms and refund policy against the Kenya Data
    Protection Act.
-7. **Paystack dispute email** on the shared account reaches someone who handles ours
+6. **Paystack dispute email** on the shared account reaches someone who handles ours
    (`BILLING_PROCESS.md` §5).
-8. **Google consent screen published**, if step 6 found it in Testing.
-9. **The test accounts** from steps 6 and 7 stay on production as ordinary users with a paid test
-   plan. Leave them, or remove them with the sandbox clear-out (item 3).
+7. **Google consent screen published**, if step 6 found it in Testing.
+8. **The test accounts** from steps 6 and 7 stay on production as ordinary users with a paid test
+   plan. Leave them, or remove them with the sandbox clear-out (item 2).
